@@ -229,7 +229,7 @@
     <!-- ACCIÓN: crear anuncio (siempre visible, alto en la página) -->
     <div class="panel" style="padding:14px 16px;margin-bottom:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <span style="flex:1 1 200px;font-size:13.5px;color:var(--ink-2)">🎙️ <b style="color:var(--ink)">¿Anuncios?</b> Escoge tu locutor y crea tu anuncio, o sube tu propio MP3.</span>
-      <a class="btn primary" href="locutor.html" target="_blank" rel="noopener" style="flex:0 0 auto;white-space:nowrap;text-decoration:none">🎙️ Crear anuncio</a>
+      <a class="btn primary js-open-creator" href="locutor.html" style="flex:0 0 auto;white-space:nowrap;text-decoration:none">🎙️ Crear anuncio</a>
     </div>
 
     <div class="infobar"><span>🎧</span><span><b>Todo el repertorio Sisan</b> transmite desde la nube. Escoge el estilo (Variada por defecto), dale <b>play</b> y escucha cómo se alternan música y anuncios en tiempo real. Sube tus propios anuncios y música cuando quieras.</span></div>
@@ -350,7 +350,7 @@
       <div class="card">
         <h3>Tus anuncios</h3>
         <p class="sub">Escoge tu locutor y crea tu anuncio, o sube uno tuyo en MP3. Programa cada uno con ⏱: fechas, días y horas.</p>
-        <a class="btn primary" href="locutor.html" target="_blank" rel="noopener" style="display:flex;width:100%;justify-content:center;margin-bottom:12px;text-decoration:none">🎙️ Crear anuncio</a>
+        <a class="btn primary js-open-creator" href="locutor.html" style="display:flex;width:100%;justify-content:center;margin-bottom:12px;text-decoration:none">🎙️ Crear anuncio</a>
         <label class="drop" for="adFile"><b>📢 …o sube tu anuncio (MP3)</b></label>
         <input id="adFile" type="file" accept="audio/*" multiple hidden>
         <div class="bulkbar" id="bulkAd" hidden style="margin-top:12px"><button type="button" class="lnk" id="adSelAll">Seleccionar todos</button><span class="cnt" id="adCnt">0 seleccionados</span><span class="bspacer"></span><button class="btn primary sm" id="adSchedBtn" disabled>📅 Programar juntos</button></div>
@@ -776,6 +776,14 @@
     groups.push({id:nid(),name:'Especiales de Navidad',kind:'ad',members:[ads[2].id],mode:'shared',sch:{start:'2026-12-01',end:'2026-12-24',from:'',to:'',days:daysAll(),every:2}});
   })();
   wireBulk('music'); wireBulk('ad'); renderUploads(); renderAds(); renderSch(); renderGroups(); applyAdGapUI(); setSource('lib'); prefetchLib(); loadAccount();
+  // ===== Crear anuncio sin salir de la emisora (la música nunca para, solo baja) =====
+  var volBeforeDuck=null;
+  function duckMusic(on){ if(on){ if(volBeforeDuck===null) volBeforeDuck=vol; vol=Math.min(vol,0.18); } else if(volBeforeDuck!==null){ vol=volBeforeDuck; volBeforeDuck=null; } try{ musicEl.volume=vol; }catch(e){} try{ adEl.volume=Math.max(.5,vol); }catch(e){} try{ if(bedOn&&bedGain&&actx){ bedGain.gain.setValueAtTime(0.9*vol+0.0001, actx.currentTime); } }catch(e){} }
+  function openCreator(){ var ov=$('#creatorOverlay'), fr=$('#creatorFrame'); if(!fr.getAttribute('src')) fr.setAttribute('src','locutor.html?embed=1'); ov.style.display='block'; try{ document.body.style.overflow='hidden'; }catch(e){} duckMusic(true); }
+  function closeCreator(){ var ov=$('#creatorOverlay'); if(ov) ov.style.display='none'; try{ document.body.style.overflow=''; }catch(e){} duckMusic(false); try{ var p=loadAccount(); if(p&&p.then){ p.then(function(){ renderAds(); buildQueue(); }); } else { renderAds(); } }catch(e){} }
+  window.closeCreator=closeCreator;
+  $$('.js-open-creator').forEach(function(a){ a.addEventListener('click',function(e){ e.preventDefault(); openCreator(); }); });
+  var _cc=$('#creatorClose'); if(_cc) _cc.addEventListener('click', closeCreator);
   OC.init();  // arranca la reserva local (caché offline) y el modo sin conexión
   try{ window.__bpms={ oc:function(){return OC.stats();}, src:function(){return {music:(musicEl.currentSrc||musicEl.src), ad:(adEl.currentSrc||adEl.src)};} }; }catch(e){}
   // Reproducción continua en segundo plano: la música NO se pausa al cambiar de pestaña
@@ -790,5 +798,15 @@
   }catch(e){}
 })();
 </script>
+<!-- Crear anuncio sin salir de la emisora: la música sigue sonando -->
+<div id="creatorOverlay" style="display:none;position:fixed;inset:0;z-index:10000;background:#0b0b0c">
+  <div style="position:absolute;inset:0;display:flex;flex-direction:column">
+    <div style="flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid #2a2a2e;background:#141416">
+      <b style="color:#fff;font-size:15px">🎙️ Crear anuncio <span style="font-weight:500;color:#9a9aa2;font-size:12px">· la música sigue sonando</span></b>
+      <button type="button" id="creatorClose" style="background:#b4232a;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;white-space:nowrap">✕ Cerrar y volver a la emisora</button>
+    </div>
+    <iframe id="creatorFrame" title="Crear anuncio" style="flex:1 1 auto;width:100%;border:0;background:#0b0b0c"></iframe>
+  </div>
+</div>
 </body>
 </html>
