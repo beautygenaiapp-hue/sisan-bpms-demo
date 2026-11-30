@@ -416,8 +416,18 @@
   var playing=false, source='lib', ambiente='variada', libMix='variada';
   var adGap=3; try{ var _g=parseInt(localStorage.getItem('bpms_adgap')||'3',10); if(_g>=1&&_g<=6) adGap=_g; }catch(e){}  // canciones entre anuncios
   var playToken=0;
-  var libAhead=null;
-  function prefetchLib(){ if(!OC.isOnline()){ var rr=OC.nextReserve(); if(rr) libAhead=rr; return; } try{ fetch(API+'/pista?mix='+encodeURIComponent(libMix)).then(function(r){return r.json();}).then(function(d){ if(d&&d.id) libAhead=d; }).catch(function(){ OC.goOffline(); var rr=OC.nextReserve(); if(rr) libAhead=rr; }); }catch(e){} }
+  var libBuf=[], _fillingBuf=false;   // buffer de próximas canciones (para mostrar títulos reales en la cola)
+  function normSong(d){ return (d&&d.id)?{id:d.id, t:d.t||'Librería Sisan', lib:true}:null; }
+  function fillLibBuf(){ if(_fillingBuf) return; var TARGET=6;
+    function step(){
+      if(libBuf.length>=TARGET){ _fillingBuf=false; try{renderRows();}catch(e){} return; }
+      if(!OC.isOnline()){ var rr=OC.nextReserve(); if(rr){ libBuf.push(normSong(rr)); step(); } else { _fillingBuf=false; try{renderRows();}catch(e){} } return; }
+      try{ fetch(API+'/pista?mix='+encodeURIComponent(libMix)).then(function(r){return r.json();}).then(function(d){ var s=normSong(d); if(s) libBuf.push(s); step(); }).catch(function(){ OC.goOffline(); var rr=OC.nextReserve(); if(rr) libBuf.push(normSong(rr)); _fillingBuf=false; try{renderRows();}catch(e){} }); }
+      catch(e){ _fillingBuf=false; }
+    }
+    _fillingBuf=true; step();
+  }
+  function prefetchLib(){ fillLibBuf(); }   // compatibilidad con llamadas existentes
   var uploaded=[], ads=[];           // uploaded:{name,url,on}  ads:{type,name?,url?,text?,on}
   var musicEl=new Audio(), adEl=new Audio(); try{musicEl.setAttribute('playsinline','');adEl.setAttribute('playsinline','');musicEl.preload='auto';}catch(e){}
   function stopAllAudio(){ try{musicEl.pause();}catch(e){} try{adEl.pause();}catch(e){} try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){} }
@@ -553,6 +563,7 @@
     var w=$('#rows'); w.innerHTML='';
     if(!queue.length){ w.innerHTML='<div class="empty">Dale play para empezar la rotación: se alterna música y anuncios automáticamente.</div>'; return; }
     var start=Math.max(0,qi);
+    var bufShown=0;   // mapea las filas de música que vienen a los títulos reales del buffer
     for(var i=start;i<Math.min(queue.length,start+8);i++){ (function(i){
       var it=queue[i], isAd=it.kind==='ad', isCur=i===qi;
       var dur = '—';  // sin duraciones inventadas; la duración real se ve en el reproductor al sonar
@@ -560,7 +571,11 @@
       var label = isAd?'Anuncio':(isCur?(playing?'Sonando ahora':'En pausa'):'En cola');
       var right = (isCur&&playing) ? '<span class="nowtag" id="rowtag">AL AIRE</span>' : '<span class="dur mono">'+(isCur?'—':dur)+'</span>';
       d.innerHTML='<span class="ic">'+(isAd?'📢':'🎵')+'</span><span class="g"><b></b><span>'+label+'</span></span>'+right;
-      d.querySelector('b').textContent = isAd ? (it.name||'Anuncio') : (it.name||'Música');
+      var _title;
+      if(isAd){ _title = it.name||'Anuncio'; }
+      else if(it.lib && !it.id){ var _b=libBuf[bufShown++]; _title = (_b&&_b.t)?_b.t:'Librería Sisan'; }
+      else { _title = it.name||'Música'; }
+      d.querySelector('b').textContent = _title;
       w.appendChild(d);
     })(i); }
   }
@@ -593,7 +608,7 @@
           cur.isAudio=true; cur.el=musicEl; musicEl.volume=vol; musicEl.onended=advance; musicEl.onerror=function(){ if(tok===playToken)advance(); }; musicEl.onplaying=null;
           if(OC.isOnline()){ musicEl.src=API+'/audio/'+encodeURIComponent(d.id); musicEl.play().catch(function(){}); OC.note(d.id,d.t); }
           else { OC.songSrc(d.id,function(url){ if(tok!==playToken)return; if(url){ musicEl.src=url; musicEl.play().catch(function(){}); } else { advance(); } }); } }
-        var pre=libAhead; libAhead=null; prefetchLib();
+        var pre=libBuf.shift(); fillLibBuf();
         if(pre&&pre.id){ cur.isAudio=true; cur.el=musicEl; playLib(pre); }   // síncrono: conserva el gesto del play -> sí suena
         else if(!OC.isOnline()){ var rr=OC.nextReserve(); if(rr&&rr.id){ cur.isAudio=true; cur.el=musicEl; playLib(rr); } else { cur.total=DEMO_SONG; $('#title').textContent='Sin conexión'; $('#sub').textContent='Esperando que regrese el internet…'; OC.showOffline(); } }
         else { cur.total=DEMO_SONG; $('#title').textContent='Librería Sisan'; $('#sub').textContent='Buscando la próxima canción…';
@@ -635,11 +650,11 @@
   $('#play').addEventListener('click',function(){ playing?pausePlay():startPlay(); });
   $('#next').addEventListener('click',function(){ if(!playing){startPlay();return;} advance(); });
   $('#prev').addEventListener('click',function(){ qi=Math.max(0,qi-1); if(playing)playItem(); else renderRows(); });
-  var vol=0.8;
-  $('#vol').addEventListener('input',function(e){ vol=e.target.value/100; musicEl.volume=vol; adEl.volume=Math.max(.8,vol); if(bedOn&&bedGain&&actx){ bedGain.gain.setValueAtTime(0.9*vol+0.0001, actx.currentTime); } });
+  var vol=0.8; try{ var _v=parseFloat(localStorage.getItem('bpms_vol')); if(!isNaN(_v)&&_v>=0&&_v<=1){ vol=_v; var _vs=$('#vol'); if(_vs) _vs.value=Math.round(_v*100); } }catch(e){}
+  $('#vol').addEventListener('input',function(e){ vol=e.target.value/100; musicEl.volume=vol; adEl.volume=Math.max(.8,vol); if(bedOn&&bedGain&&actx){ bedGain.gain.setValueAtTime(0.9*vol+0.0001, actx.currentTime); } try{ localStorage.setItem('bpms_vol', String(vol)); }catch(e2){} });
 
   function setSource(s){ source=s; var sl=$('#src-lib'); if(sl) sl.hidden=s!=='lib'; var sm=$('#src-mine'); if(sm) sm.hidden=s!=='mine'; qi=0; buildQueue(); if(playing)playItem(); }
-  $('#amb').addEventListener('click',function(e){ var b=e.target.closest('button[data-g]'); if(!b)return; $$('#amb button').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')}); var g=b.dataset.g; libMix=(g==='variada')?'variada':(g+':100'); libAhead=null; prefetchLib(); qi=0; buildQueue(); if(playing)playItem(); saveMusicMix(); });
+  $('#amb').addEventListener('click',function(e){ var b=e.target.closest('button[data-g]'); if(!b)return; $$('#amb button').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')}); var g=b.dataset.g; libMix=(g==='variada')?'variada':(g+':100'); libBuf=[]; fillLibBuf(); qi=0; buildQueue(); if(playing)playItem(); saveMusicMix(); });
   function applyAdGapUI(){ $$('#adgap button').forEach(function(x){ x.setAttribute('aria-pressed', parseInt(x.dataset.gap,10)===adGap?'true':'false'); }); var n=$('#adgapNote'); if(n) n.textContent = (adGap===1) ? 'Suena 1 anuncio después de cada canción.' : ('Suena 1 anuncio cada '+adGap+' canciones.'); }
   var _ag=$('#adgap'); if(_ag) _ag.addEventListener('click',function(e){ var b=e.target.closest('button[data-gap]'); if(!b)return; adGap=Math.max(1,Math.min(6,parseInt(b.dataset.gap,10)||3)); try{ localStorage.setItem('bpms_adgap', String(adGap)); }catch(e2){} applyAdGapUI(); buildQueue(); });
   function acctTok(){ try{ return localStorage.getItem('bpms_tok')||''; }catch(e){ return ''; } }
@@ -650,7 +665,7 @@
     var t=acctTok(); if(!t) return;
     try{ var meR=await fetch(API+'/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var me=await meR.json(); if(me&&me.ok&&me.name){ var h=document.querySelector('.acct h2'); if(h)h.textContent=me.name; } }catch(e){}
     try{ var mr=await fetch(API+'/music/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var md=await mr.json(); if(md&&md.ok&&md.mix){ libMix=md.mix; applyLibMix(); } }catch(e){}
-    libAhead=null; prefetchLib();
+    libBuf=[]; fillLibBuf();
     try{
       var r=await fetch(API+'/ad/list',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})});
       var d=await r.json();
@@ -779,7 +794,8 @@
   // ===== Crear anuncio sin salir de la emisora (la música nunca para, solo baja) =====
   var volBeforeDuck=null;
   function duckMusic(on){ if(on){ if(volBeforeDuck===null) volBeforeDuck=vol; vol=Math.min(vol,0.18); } else if(volBeforeDuck!==null){ vol=volBeforeDuck; volBeforeDuck=null; } try{ musicEl.volume=vol; }catch(e){} try{ adEl.volume=Math.max(.5,vol); }catch(e){} try{ if(bedOn&&bedGain&&actx){ bedGain.gain.setValueAtTime(0.9*vol+0.0001, actx.currentTime); } }catch(e){} }
-  function openCreator(){ var ov=$('#creatorOverlay'), fr=$('#creatorFrame'); if(!fr.getAttribute('src')) fr.setAttribute('src','locutor.html?embed=1'); ov.style.display='block'; try{ document.body.style.overflow='hidden'; }catch(e){} /* el volumen de la música permanece igual, sin tocar */ }
+  function openCreator(){ var ov=$('#creatorOverlay'), fr=$('#creatorFrame'); if(!fr.getAttribute('src')) fr.setAttribute('src','locutor.html?embed=1'); ov.style.display='block'; try{ document.body.style.overflow='hidden'; }catch(e){} /* el volumen de la música permanece igual, sin tocar */
+    var ovv=$('#ovVol'); if(ovv){ ovv.value=Math.round(vol*100); ovv.oninput=function(){ vol=this.value/100; try{musicEl.volume=vol;}catch(_){} try{adEl.volume=Math.max(.8,vol);}catch(_){} var ms=$('#vol'); if(ms) ms.value=this.value; try{localStorage.setItem('bpms_vol',String(vol));}catch(_){} }; } }
   function closeCreator(){ var ov=$('#creatorOverlay'); if(ov) ov.style.display='none'; try{ document.body.style.overflow=''; }catch(e){} try{ var p=loadAccount(); if(p&&p.then){ p.then(function(){ renderAds(); buildQueue(); }); } else { renderAds(); } }catch(e){} }
   window.closeCreator=closeCreator;
   $$('.js-open-creator').forEach(function(a){ a.addEventListener('click',function(e){ e.preventDefault(); openCreator(); }); });
@@ -803,7 +819,10 @@
   <div style="position:absolute;inset:0;display:flex;flex-direction:column">
     <div style="flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid #2a2a2e;background:#141416">
       <b style="color:#fff;font-size:15px">🎙️ Crear anuncio <span style="font-weight:500;color:#9a9aa2;font-size:12px">· la música sigue sonando</span></b>
-      <button type="button" id="creatorClose" onclick="window.closeCreator&&window.closeCreator()" style="background:#b4232a;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;white-space:nowrap">✕ Cerrar y volver a la emisora</button>
+      <span style="display:flex;align-items:center;gap:10px">
+        <span style="display:flex;align-items:center;gap:6px;color:#cfcfd6;font-size:12px;white-space:nowrap">🔊 <input type="range" id="ovVol" min="0" max="100" style="width:90px"></span>
+        <button type="button" id="creatorClose" onclick="window.closeCreator&&window.closeCreator()" style="background:#b4232a;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;white-space:nowrap">✕ Cerrar y volver a la emisora</button>
+      </span>
     </div>
     <iframe id="creatorFrame" title="Crear anuncio" style="flex:1 1 auto;width:100%;border:0;background:#0b0b0c"></iframe>
   </div>
