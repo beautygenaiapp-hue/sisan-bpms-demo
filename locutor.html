@@ -615,6 +615,17 @@ async function mixVoiceWithMusic(voiceArr, jingleArr, level){
 // Modo embebido (el creador vive dentro de la emisora; la música no para): oculta el enlace de volver
 var EMBED = new URLSearchParams(location.search).get('embed')==='1';
 if(EMBED){ try{ var _bk=document.getElementById('backEmisora'); if(_bk) _bk.style.display='none'; }catch(e){} }
+// Preview dentro de la emisora: pausa la emisora mientras suena el preview y la retoma al terminar (no cambia el volumen)
+window.stopPreviews=function(){ try{document.getElementById('player').pause();}catch(e){} try{bankAudio.pause();}catch(e){} };
+(function(){
+  if(!EMBED) return;
+  var _rt=null;
+  function pauseStation(){ if(_rt){clearTimeout(_rt);_rt=null;} try{ window.parent.stationPauseForPreview && window.parent.stationPauseForPreview(); }catch(e){} }
+  function resumeStation(){ if(_rt)clearTimeout(_rt); _rt=setTimeout(function(){ try{ window.parent.stationResumeAfterPreview && window.parent.stationResumeAfterPreview(); }catch(e){} }, 200); }
+  function wire(el){ if(!el)return; el.addEventListener('play', pauseStation); el.addEventListener('pause', resumeStation); el.addEventListener('ended', resumeStation); }
+  wire(document.getElementById('player'));
+  wire(bankAudio);
+})();
 // auto-sesión: 1) token en el link (?t=...)  2) token guardado
 (async function(){
   let t=null;

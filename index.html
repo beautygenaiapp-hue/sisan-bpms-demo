@@ -796,8 +796,12 @@
   function duckMusic(on){ if(on){ if(volBeforeDuck===null) volBeforeDuck=vol; vol=Math.min(vol,0.18); } else if(volBeforeDuck!==null){ vol=volBeforeDuck; volBeforeDuck=null; } try{ musicEl.volume=vol; }catch(e){} try{ adEl.volume=Math.max(.5,vol); }catch(e){} try{ if(bedOn&&bedGain&&actx){ bedGain.gain.setValueAtTime(0.9*vol+0.0001, actx.currentTime); } }catch(e){} }
   function openCreator(){ var ov=$('#creatorOverlay'), fr=$('#creatorFrame'); if(!fr.getAttribute('src')) fr.setAttribute('src','locutor.html?embed=1'); ov.style.display='block'; try{ document.body.style.overflow='hidden'; }catch(e){} /* el volumen de la música permanece igual, sin tocar */
     var ovv=$('#ovVol'); if(ovv){ ovv.value=Math.round(vol*100); ovv.oninput=function(){ vol=this.value/100; try{musicEl.volume=vol;}catch(_){} try{adEl.volume=Math.max(.8,vol);}catch(_){} var ms=$('#vol'); if(ms) ms.value=this.value; try{localStorage.setItem('bpms_vol',String(vol));}catch(_){} }; } }
-  function closeCreator(){ var ov=$('#creatorOverlay'); if(ov) ov.style.display='none'; try{ document.body.style.overflow=''; }catch(e){} try{ var p=loadAccount(); if(p&&p.then){ p.then(function(){ renderAds(); buildQueue(); }); } else { renderAds(); } }catch(e){} }
+  function closeCreator(){ var ov=$('#creatorOverlay'); if(ov) ov.style.display='none'; try{ document.body.style.overflow=''; }catch(e){} try{ var ifr=$('#creatorFrame').contentWindow; if(ifr&&ifr.stopPreviews) ifr.stopPreviews(); }catch(e){} try{ window.stationResumeAfterPreview&&window.stationResumeAfterPreview(); }catch(e){} try{ var p=loadAccount(); if(p&&p.then){ p.then(function(){ renderAds(); buildQueue(); }); } else { renderAds(); } }catch(e){} }
   window.closeCreator=closeCreator;
+  // La emisora se pausa un instante mientras se escucha un preview en el creador, y retoma sola (el volumen no cambia)
+  var _weParsedStation=false, _stationWasPlaying=false;
+  window.stationPauseForPreview=function(){ if(_weParsedStation) return; if(playing && cur.isAudio && cur.el && !cur.el.paused){ _stationWasPlaying=true; _weParsedStation=true; try{ cur.el.pause(); }catch(e){} } };
+  window.stationResumeAfterPreview=function(){ if(!_weParsedStation) return; _weParsedStation=false; var w=_stationWasPlaying; _stationWasPlaying=false; if(w && cur.isAudio && cur.el){ try{ cur.el.play().catch(function(){}); }catch(e){} } };
   $$('.js-open-creator').forEach(function(a){ a.addEventListener('click',function(e){ e.preventDefault(); openCreator(); }); });
   var _cc=$('#creatorClose'); if(_cc) _cc.addEventListener('click', closeCreator);
   OC.init();  // arranca la reserva local (caché offline) y el modo sin conexión
