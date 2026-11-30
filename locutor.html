@@ -445,13 +445,17 @@ document.querySelectorAll(".plan").forEach(b=>{
   b.onclick=async()=>{
     const m=document.getElementById("buyMsg");
     if(!TOKEN){ show(m,"Entra a tu cuenta primero.","err"); return; }
-    b.disabled=true; const t0=b.innerHTML; b.innerHTML='<span class="spin"></span>Abriendo pago…';
+    const t0=b.innerHTML; b.dataset.orig=t0; b.disabled=true; b.innerHTML='<span class="spin"></span>Abriendo pago…';
     const res=await post("/checkout",{token:TOKEN,plan:b.dataset.plan});
     if(res.ok && res.data && res.data.url){ window.location=res.data.url; return; }
     show(m,(res.data&&res.data.error)||"No se pudo abrir el pago. Intenta de nuevo.","err");
     b.disabled=false; b.innerHTML=t0;
   };
 });
+// Si el cliente vuelve del pago (botón atrás / otra pestaña), recupera los botones
+function resetPlans(){ document.querySelectorAll('.plan').forEach(function(b){ b.disabled=false; if(b.dataset.orig)b.innerHTML=b.dataset.orig; }); }
+window.addEventListener('pageshow', resetPlans);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) resetPlans(); });
 
 document.getElementById("logout").onclick=(e)=>{ e.preventDefault(); try{localStorage.removeItem("bpms_tok");}catch(e){} location.href=location.pathname; };
 

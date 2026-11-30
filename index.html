@@ -555,12 +555,12 @@
     var start=Math.max(0,qi);
     for(var i=start;i<Math.min(queue.length,start+8);i++){ (function(i){
       var it=queue[i], isAd=it.kind==='ad', isCur=i===qi;
-      var dur = isAd ? (it.ad&&it.ad.type==='audio'?'0:20':fmt(DEMO_AD)) : '—';
+      var dur = '—';  // sin duraciones inventadas; la duración real se ve en el reproductor al sonar
       var d=document.createElement('div'); d.className='row'+(isAd?' ad':'')+(isCur?' cur':'');
       var label = isAd?'Anuncio':(isCur?(playing?'Sonando ahora':'En pausa'):'En cola');
       var right = (isCur&&playing) ? '<span class="nowtag" id="rowtag">AL AIRE</span>' : '<span class="dur mono">'+(isCur?'—':dur)+'</span>';
       d.innerHTML='<span class="ic">'+(isAd?'📢':'🎵')+'</span><span class="g"><b></b><span>'+label+'</span></span>'+right;
-      d.querySelector('b').textContent = isAd ? (it.name||'Anuncio') : 'Música';
+      d.querySelector('b').textContent = isAd ? (it.name||'Anuncio') : (it.name||'Música');
       w.appendChild(d);
     })(i); }
   }
@@ -631,7 +631,7 @@
     // Desbloquea el audio dentro del gesto del clic (política de autoplay del navegador)
     try{ musicEl.play().then(function(){ if(!cur.isAudio){ musicEl.pause(); } }).catch(function(){}); }catch(e){}
     playing=true; $('#deck').classList.add('playing'); $('#play').textContent='⏸'; $('#onair').classList.add('on'); $('#onair').innerHTML='<span class="lamp"></span> AL AIRE'; if(qi<0)qi=0; playItem(); if(!raf)raf=requestAnimationFrame(loop); }
-  function pausePlay(){ playToken++; cur.acc=elapsed(); playing=false; $('#deck').classList.remove('playing'); $('#play').textContent='▶'; $('#onair').classList.remove('on'); $('#onair').innerHTML='<span class="lamp"></span> EN ESPERA'; stopBed(); stopAllAudio(); if(raf){cancelAnimationFrame(raf);raf=null;} }
+  function pausePlay(){ playToken++; cur.acc=elapsed(); playing=false; $('#deck').classList.remove('playing'); $('#play').textContent='▶'; $('#onair').classList.remove('on'); $('#onair').innerHTML='<span class="lamp"></span> EN ESPERA'; stopBed(); stopAllAudio(); if(raf){cancelAnimationFrame(raf);raf=null;} renderRows(); }
   $('#play').addEventListener('click',function(){ playing?pausePlay():startPlay(); });
   $('#next').addEventListener('click',function(){ if(!playing){startPlay();return;} advance(); });
   $('#prev').addEventListener('click',function(){ qi=Math.max(0,qi-1); if(playing)playItem(); else renderRows(); });
@@ -645,6 +645,7 @@
   function acctTok(){ try{ return localStorage.getItem('bpms_tok')||''; }catch(e){ return ''; } }
   function saveMusicMix(){ var t=acctTok(); if(!t)return; try{ fetch(API+'/music/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,mix:libMix})}); }catch(e){} }
   function applyLibMix(){ var g=(libMix==='variada')?'variada':libMix.split(':')[0]; $$('#amb button').forEach(function(x){ x.setAttribute('aria-pressed', x.dataset.g===g?'true':'false'); }); }
+  function saveAdSchedule(a){ if(!a||!a.acct)return; var t=acctTok(); if(!t)return; try{ fetch(API+'/ad/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,id:a.id,schedule:a.sch||null})}).catch(function(){}); }catch(e){} }
   async function loadAccount(){
     var t=acctTok(); if(!t) return;
     try{ var meR=await fetch(API+'/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var me=await meR.json(); if(me&&me.ok&&me.name){ var h=document.querySelector('.acct h2'); if(h)h.textContent=me.name; } }catch(e){}
@@ -711,7 +712,7 @@
       head.querySelector('.msel').onchange=function(){ sel.ad[a.id]=this.checked; refreshBulk('ad'); };
       var ed=document.createElement('div'); ed.className='editwrap'; ed.hidden=true;
       head.querySelector('.play').onclick=function(){previewAd(a);};
-      head.querySelector('.prog').onclick=function(){ if(ed.hidden){ attachSched(ed,a,true,function(){ stEl.innerHTML=badge(a,'ad'); buildQueue(); }); ed.hidden=false; } else { ed.hidden=true; } };
+      head.querySelector('.prog').onclick=function(){ if(ed.hidden){ attachSched(ed,a,true,function(){ stEl.innerHTML=badge(a,'ad'); buildQueue(); saveAdSchedule(a); }); ed.hidden=false; } else { ed.hidden=true; } };
       head.querySelector('.sw-toggle').onclick=function(){a.on=!(a.on!==false); renderAds(); buildQueue();};
       head.querySelector('.rm').onclick=function(){ delete sel.ad[a.id]; ads=ads.filter(function(x){return x!==a;}); renderAds(); buildQueue(); };
       wrap.appendChild(head); wrap.appendChild(ed); w.appendChild(wrap); }); refreshBulk('ad'); }
