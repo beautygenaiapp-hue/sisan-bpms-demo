@@ -480,6 +480,46 @@ async function handleAdmin(req, env, path) {
     return json({ ok:true, dry:true, total:ids.length, renombrar:changes.length, ocultar:unfixableIds.length, sample });
   }
 
+  if (path === "/admin/music/diag") {
+    const obj = await env.REPERTORIO.get("_manifest/repertorio.json");
+    if(!obj) return json({ error:"no manifest" }, 503);
+    let m; try{ m = await obj.json(); }catch(e){ return json({ error:"manifest parse" }, 500); }
+    if(!m.songs) return json({ error:"no songs" }, 503);
+    const numeric = (t)=>{ t=String(t||'').trim(); return !t || /^\(?\d+\)?$/.test(t) || !/[a-záéíóúñ]/i.test(t); };
+    // candidatas: título dice repertorio Y el título limpio queda numérico
+    const cand = [];
+    for(const id of Object.keys(m.songs)){
+      const s=m.songs[id]; const t=String(s.t||'');
+      if(!/repertorio/i.test(t)) continue;
+      let nt = t.replace(/^\s*\d{0,4}\s*repertorio\s+/i,'').trim();
+      if(numeric(nt)) cand.push({ id, t:s.t, k:s.k, g:s.g });
+    }
+    // lee ID3v1 (cola, 128 bytes: "TAG"+título30+artista30) e ID3v2 (inicio) de las primeras
+    const id3Latin = (u,start,len)=>{ try{ return new TextDecoder('latin1').decode(u.subarray(start,start+len)).replace(/\0+/g,' ').trim(); }catch(e){ return ''; } };
+    const probes = [];
+    for(const c of cand.slice(0, parseInt(body.n||10))){
+      const row = { k:c.k, t:c.t };
+      try{
+        const h = await env.REPERTORIO.head(c.k);
+        const size = h ? h.size : 0;
+        row.size = size;
+        // ID3v1 al final
+        if(size>128){
+          const tailObj = await env.REPERTORIO.get(c.k, { range:{ offset:size-128, length:128 } });
+          if(tailObj){ const u=new Uint8Array(await tailObj.arrayBuffer());
+            if(u[0]===0x54&&u[1]===0x41&&u[2]===0x47){ row.id3v1_title=id3Latin(u,3,30); row.id3v1_artist=id3Latin(u,33,30); }
+            else row.id3v1="(sin TAG)";
+          }
+        }
+        // ID3v2 al inicio
+        const headObj = await env.REPERTORIO.get(c.k, { range:{ offset:0, length:200000 } });
+        if(headObj){ row.id3v2 = parseID3(await headObj.arrayBuffer()); }
+      }catch(e){ row.err=''+e; }
+      probes.push(row);
+    }
+    return json({ ok:true, candidatas_numericas:cand.length, muestra_keys:cand.slice(0,30).map(c=>({t:c.t,k:c.k})), id3_probe:probes });
+  }
+
   if (path === "/admin/clients") {
     const list = await env.BPMS_KV.list({ prefix: "client:" });
     const out = [];
