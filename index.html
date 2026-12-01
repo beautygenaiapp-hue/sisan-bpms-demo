@@ -353,6 +353,7 @@
         <a class="btn primary js-open-creator" href="locutor.html" style="display:flex;width:100%;justify-content:center;margin-bottom:12px;text-decoration:none">🎙️ Crear anuncio</a>
         <label class="drop" for="adFile"><b>📢 …o sube tu anuncio (MP3)</b></label>
         <input id="adFile" type="file" accept="audio/*" multiple hidden>
+        <div id="adUpMsg" class="note" style="margin-top:8px;display:none"></div>
         <div class="bulkbar" id="bulkAd" hidden style="margin-top:12px"><button type="button" class="lnk" id="adSelAll">Seleccionar todos</button><span class="cnt" id="adCnt">0 seleccionados</span><span class="bspacer"></span><button class="btn primary sm" id="adSchedBtn" disabled>📅 Programar juntos</button></div>
         <div class="bulkedit" id="adBulkEdit" hidden></div>
         <div class="list" id="adlist"></div>
@@ -416,6 +417,7 @@
   var playing=false, source='lib', ambiente='variada', libMix='variada';
   var adGap=3; try{ var _g=parseInt(localStorage.getItem('bpms_adgap')||'3',10); if(_g>=1&&_g<=6) adGap=_g; }catch(e){}  // canciones entre anuncios
   var playToken=0;
+  var nowTitle='';   // título real de lo que suena ahora (sobrevive a reconstrucciones de la cola)
   var libBuf=[], _fillingBuf=false;   // buffer de próximas canciones (para mostrar títulos reales en la cola)
   function normSong(d){ return (d&&d.id)?{id:d.id, t:d.t||'Librería Sisan', lib:true}:null; }
   var _bufRetry=0;
@@ -431,7 +433,7 @@
   function prefetchLib(){ fillLibBuf(); }   // compatibilidad con llamadas existentes
   var uploaded=[], ads=[];           // uploaded:{name,url,on}  ads:{type,name?,url?,text?,on}
   var musicEl=new Audio(), adEl=new Audio(); try{musicEl.setAttribute('playsinline','');adEl.setAttribute('playsinline','');musicEl.preload='auto';}catch(e){}
-  function _tu(el){ if(!playing||!cur.isAudio||cur.el!==el)return; try{ var e=el.currentTime||0, t=el.duration||0; $('#tcur').textContent=fmt(e); if(t){ $('#ttot').textContent=fmt(t); $('#pfill').style.width=Math.min(100,e/t*100)+'%'; $('#cue').innerHTML='Próximo en <b>'+fmt(Math.max(0,t-e))+'</b>'; } }catch(_){} }
+  function _tu(el){ if(!playing||!cur.isAudio||cur.el!==el)return; try{ var e=el.currentTime||0, t=el.duration||0; $('#tcur').textContent=fmt(e); if(t&&isFinite(t)&&el.readyState>=1){ $('#ttot').textContent=fmt(t); $('#pfill').style.width=Math.min(100,e/t*100)+'%'; $('#cue').innerHTML='Próximo en <b>'+fmt(Math.max(0,t-e))+'</b>'; } }catch(_){} }
   musicEl.addEventListener('timeupdate',function(){_tu(musicEl);}); adEl.addEventListener('timeupdate',function(){_tu(adEl);});
   function stopAllAudio(){ try{musicEl.pause();}catch(e){} try{adEl.pause();}catch(e){} try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){} }
   var queue=[], qi=-1;
@@ -575,8 +577,13 @@
       var right = (isCur&&playing) ? '<span class="nowtag" id="rowtag">AL AIRE</span>' : '<span class="dur mono">'+(isCur?'—':dur)+'</span>';
       d.innerHTML='<span class="ic">'+(isAd?'📢':'🎵')+'</span><span class="g"><b></b><span>'+label+'</span></span>'+right;
       var _title;
+      var _gen=function(x){ return !x || x==='Librería Sisan' || x==='Música'; };
       if(isAd){ _title = it.name||'Anuncio'; }
-      else if(isCur){ _title = it.name||'Música'; }          // la que suena: siempre su título real (coincide con el reproductor)
+      else if(isCur){                                        // la que suena/seleccionada: su título real (coincide con el reproductor)
+        if(nowTitle && !_gen(nowTitle)){ _title = nowTitle; }
+        else if(!_gen(it.name)){ _title = it.name; }
+        else { var _bc=libBuf[0]; _title = (_bc&&!_gen(_bc.t))?_bc.t:(it.name||'Música'); }
+      }
       else if(it.lib && !it.id){ var _b=libBuf[bufShown++]; _title = (_b&&_b.t)?_b.t:'Librería Sisan'; }
       else { _title = it.name||'Música'; }
       d.querySelector('b').textContent = _title;
@@ -585,7 +592,7 @@
   }
 
   function elapsed(){ if(cur.isAudio&&cur.el){ return cur.el.currentTime||0; } return cur.acc + (playing?(Date.now()-cur.startAt)/1000:0); }
-  function total(){ if(cur.isAudio&&cur.el){ return cur.el.duration||0; } return cur.total; }
+  function total(){ if(cur.isAudio&&cur.el){ var dd=cur.el.duration; return (isFinite(dd)&&dd>0&&cur.el.readyState>=1)?dd:0; } return cur.total; }
 
   function showDeck(it){
     var isAd=it.kind==='ad';
@@ -608,7 +615,7 @@
     if(it.kind==='song'){
       if(it.lib){
         stopBed(); var tok=++playToken;
-        function playLib(d){ it.name=d.t||'Canción'; it.id=d.id; it.by='Librería Sisan'; showDeck(it); renderRows();
+        function playLib(d){ it.name=d.t||'Canción'; it.id=d.id; it.by='Librería Sisan'; nowTitle=it.name; showDeck(it); renderRows();
           cur.isAudio=true; cur.el=musicEl; musicEl.volume=vol; musicEl.onended=advance; musicEl.onerror=function(){ if(tok===playToken)advance(); }; musicEl.onplaying=null;
           if(OC.isOnline()){ musicEl.src=API+'/audio/'+encodeURIComponent(d.id); musicEl.play().catch(function(){}); OC.note(d.id,d.t); }
           else { OC.songSrc(d.id,function(url){ if(tok!==playToken)return; if(url){ musicEl.src=url; musicEl.play().catch(function(){}); } else { advance(); } }); } }
@@ -622,11 +629,11 @@
           }).catch(function(){ OC.goOffline(); var rr=OC.nextReserve(); if(tok!==playToken)return; if(rr&&rr.id){ cur.isAudio=true; cur.el=musicEl; playLib(rr); } else { advance(); } }); }
         return;
       }
-      if(it.url){ stopBed(); cur.isAudio=true; cur.el=musicEl; musicEl.src=it.url; musicEl.volume=vol; musicEl.onended=advance; musicEl.onerror=advance; musicEl.play().catch(function(){}); }
+      if(it.url){ stopBed(); nowTitle=it.name||'Tu música'; cur.isAudio=true; cur.el=musicEl; musicEl.src=it.url; musicEl.volume=vol; musicEl.onended=advance; musicEl.onerror=advance; musicEl.play().catch(function(){}); }
       else { cur.total=DEMO_SONG; }
     } else {
       stopBed();
-      var a=it.ad;
+      var a=it.ad; nowTitle=adName(a);
       if(a.type==='audio'){ cur.isAudio=true; cur.el=adEl; adEl.volume=Math.max(.8,vol); adEl.onended=advance; adEl.onerror=advance;
         if(OC.isOnline()){ adEl.src=a.url; adEl.play().catch(advance); OC.noteAd(a.url); }
         else { OC.adSrc(a.url,function(url){ if(url){ adEl.src=url; adEl.play().catch(advance); } else { advance(); } }); } }
@@ -670,15 +677,26 @@
     try{ var meR=await fetch(API+'/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var me=await meR.json(); if(me&&me.ok&&me.name){ var h=document.querySelector('.acct h2'); if(h)h.textContent=me.name; } }catch(e){}
     try{ var mr=await fetch(API+'/music/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var md=await mr.json(); if(md&&md.ok&&md.mix){ libMix=md.mix; applyLibMix(); } }catch(e){}
     libBuf=[]; fillLibBuf();
+    await reloadAds();
+  }
+  async function reloadAds(){
+    var t=acctTok(); if(!t) return false;
     try{
       var r=await fetch(API+'/ad/list',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})});
       var d=await r.json();
       if(d&&d.ok&&Array.isArray(d.ads)){
-        ads = d.ads.map(function(a){ return { id:(a.id||nid()), type:'audio', name:a.name||'Anuncio', url: API+a.url, on:true, sch:a.schedule||null, acct:true }; });
-        renderAds(); buildQueue();
+        var prevOn={}; ads.forEach(function(x){ if(x&&x.id!=null) prevOn[x.id]=x.on; });
+        var keepLocal = ads.filter(function(x){ return !x.acct; });   // conserva anuncios de texto/demo locales
+        var server = d.ads.map(function(a){ return { id:(a.id||nid()), type:'audio', name:a.name||'Anuncio', url: API+a.url, on:(prevOn[a.id]!==undefined?prevOn[a.id]:true), sch:a.schedule||null, acct:true }; });
+        ads = keepLocal.concat(server);
+        renderAds(); buildQueue(); return true;
       }
     }catch(e){}
+    return false;
   }
+  (function(){ var _lastAdSync=0; function syncAds(){ var n=Date.now(); if(n-_lastAdSync<4000)return; _lastAdSync=n; if(acctTok()) reloadAds(); }
+    document.addEventListener('visibilitychange',function(){ if(!document.hidden) syncAds(); });
+    window.addEventListener('focus',syncAds); })();
 
   // ---- Aportar música al repertorio Sisan ----
   var contribFileObj=null;
@@ -733,12 +751,46 @@
       head.querySelector('.play').onclick=function(){previewAd(a);};
       head.querySelector('.prog').onclick=function(){ if(ed.hidden){ attachSched(ed,a,true,function(){ stEl.innerHTML=badge(a,'ad'); buildQueue(); saveAdSchedule(a); }); ed.hidden=false; } else { ed.hidden=true; } };
       head.querySelector('.sw-toggle').onclick=function(){a.on=!(a.on!==false); renderAds(); buildQueue();};
-      head.querySelector('.rm').onclick=function(){ if(!confirm('¿Borrar este anuncio? No se puede deshacer.'))return; delete sel.ad[a.id]; ads=ads.filter(function(x){return x!==a;}); renderAds(); buildQueue(); };
+      head.querySelector('.rm').onclick=function(){ askConfirm('¿Borrar este anuncio? No se puede deshacer.').then(function(okc){ if(!okc)return;
+        if(a.acct){ var t=acctTok(); if(t){ try{ fetch(API+'/ad/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,id:a.id})}).catch(function(){}); }catch(e){} } }
+        delete sel.ad[a.id]; ads=ads.filter(function(x){return x!==a;}); renderAds(); buildQueue(); }); };
       wrap.appendChild(head); wrap.appendChild(ed); w.appendChild(wrap); }); refreshBulk('ad'); }
+  function adMsg(txt,cls){ var m=$('#adUpMsg'); if(!m)return; if(!txt){ m.style.display='none'; m.textContent=''; return; } m.style.display='block'; m.textContent=txt; m.style.color=(cls==='err')?'#e5544b':(cls==='ok')?'#2fbf71':'#8a97a8'; }
+  function askConfirm(msg){ return new Promise(function(res){
+    var ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(6,10,18,.72);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+    var bx=document.createElement('div'); bx.style.cssText='background:#111826;border:1px solid #2a3647;border-radius:16px;max-width:360px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.5);font-family:inherit';
+    var p=document.createElement('p'); p.textContent=msg; p.style.cssText='margin:0 0 18px;color:#e8edf5;font-size:15px;line-height:1.5';
+    var row=document.createElement('div'); row.style.cssText='display:flex;gap:10px;justify-content:flex-end';
+    var no=document.createElement('button'); no.textContent='Cancelar'; no.style.cssText='padding:10px 16px;border-radius:10px;border:1px solid #2a3647;background:transparent;color:#b7c2d0;font:inherit;cursor:pointer';
+    var yes=document.createElement('button'); yes.textContent='Borrar'; yes.style.cssText='padding:10px 16px;border-radius:10px;border:0;background:#e5544b;color:#fff;font:inherit;font-weight:600;cursor:pointer';
+    function done(v){ try{document.body.removeChild(ov);}catch(e){} res(v); }
+    no.onclick=function(){done(false);}; yes.onclick=function(){done(true);}; ov.onclick=function(e){ if(e.target===ov) done(false); };
+    row.appendChild(no); row.appendChild(yes); bx.appendChild(p); bx.appendChild(row); ov.appendChild(bx); document.body.appendChild(ov); yes.focus();
+  }); }
   var AD_BLOCK=["reggaeton","reguetón","regueton","perreo","coño","cono","carajo","cabron","cabrón","puta","puto","puton","putón","mierda","joder","pendejo","pendeja","mamon","mamón","mamabicho","chingar","chingada","verga","pinga","culero","maricon","maricón","sexo","sexual","porno","xxx","desnuda","desnudo","orgasmo","tetas","nalgas","follar","cachonda","cachondo"];
   function adNameBad(s){ var t=(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); for(var i=0;i<AD_BLOCK.length;i++){ var w=AD_BLOCK[i].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); var re=new RegExp('(^|[^a-z0-9])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z0-9]|$)'); if(re.test(t)) return AD_BLOCK[i]; } return null; }
-  $('#adFile').addEventListener('change',function(e){ Array.prototype.forEach.call(e.target.files,function(f){ if(/audio/.test(f.type)){ var bad=adNameBad(f.name); if(bad){ alert('Ese anuncio no se puede subir: el nombre contiene contenido no permitido ("'+bad+'"). Cámbialo y vuelve a intentar.'); return; } ads.push({id:nid(),type:'audio',name:f.name,url:URL.createObjectURL(f),on:true}); } }); renderAds(); buildQueue(); try{e.target.value='';}catch(_){} });
-  $('#genAd').addEventListener('click',function(){ var t=($('#adText')||{}).value.trim(); if(!t)return; var bad=adNameBad(t); if(bad){ alert('Ese texto tiene contenido no permitido ("'+bad+'"). Cámbialo.'); return; } ads.push({id:nid(),type:'text',text:t,on:true}); renderAds(); buildQueue(); $('#adText').value=''; });
+  $('#adFile').addEventListener('change',async function(e){
+    var t=acctTok(); if(!t){ adMsg('Entra a tu cuenta primero para guardar tus anuncios.','err'); try{e.target.value='';}catch(_){} return; }
+    var files=Array.prototype.slice.call(e.target.files||[]); try{e.target.value='';}catch(_){}
+    var ok=0, rejected=null, failed=0;
+    for(var i=0;i<files.length;i++){ var f=files[i];
+      if(!/audio/.test(f.type)){ continue; }
+      var bad=adNameBad(f.name); if(bad){ rejected=bad; continue; }
+      if(f.size>8*1024*1024){ adMsg('“'+f.name+'” es muy grande (máximo 8 MB).','err'); failed++; continue; }
+      adMsg('Subiendo “'+f.name+'”…','');
+      try{
+        var b64=await fileToB64(f);
+        var r=await fetch(API+'/ad/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,name:f.name.replace(/\.[^.]+$/,''),audio_b64:b64})});
+        var d=await r.json();
+        if(r.ok&&d&&d.ok){ ok++; } else { failed++; }
+      }catch(err){ failed++; }
+    }
+    if(ok){ await reloadAds(); }
+    if(rejected){ adMsg('No se subió un anuncio: el nombre contiene contenido no permitido ("'+rejected+'"). Cámbialo y vuelve a intentar.','err'); }
+    else if(failed){ adMsg('No se pudo subir'+(failed>1?' '+failed+' anuncios':' el anuncio')+'. Intenta de nuevo.','err'); }
+    else if(ok){ adMsg('✓ '+(ok>1?ok+' anuncios subidos':'Anuncio subido')+'. Programa cada uno con ⏱.','ok'); }
+  });
+  $('#genAd').addEventListener('click',function(){ var t=($('#adText')||{}).value.trim(); if(!t)return; var bad=adNameBad(t); if(bad){ adMsg('Ese texto tiene contenido no permitido ("'+bad+'"). Cámbialo.','err'); return; } ads.push({id:nid(),type:'text',text:t,on:true}); renderAds(); buildQueue(); $('#adText').value=''; adMsg('',''); });
 
   /* horario */
   var sched={days:{mon:1,tue:1,wed:1,thu:1,fri:1,sat:1,sun:0},open:'08:00',close:'21:00',respect:true};

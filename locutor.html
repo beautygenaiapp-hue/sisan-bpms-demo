@@ -341,11 +341,10 @@ function renderTones(){
 }
 function adsCost(n){ return Math.max(1, Math.ceil(n/600)); }
 const textEl=document.getElementById("text");
+function updateCounter(){ const n=textEl.value.length; const c=adsCost(n); document.getElementById("counter").textContent=n+" caracteres · "+c+" anuncio"+(c===1?"":"s"); }
 textEl.addEventListener("input",()=>{
   try{localStorage.setItem('bpms_draft',textEl.value);}catch(e){}
-  const n=textEl.value.length;
-  const c=adsCost(n);
-  document.getElementById("counter").textContent=n+" caracteres · "+c+" anuncio"+(c===1?"":"s");
+  updateCounter();
   hide(document.getElementById("filterMsg"));
   // El texto cambió: "Otra toma" aplica al texto ya generado, así que se oculta.
   const rr=document.getElementById("btnReroll"); if(rr) rr.classList.add("hidden");
@@ -455,9 +454,9 @@ document.querySelectorAll(".plan").forEach(b=>{
 });
 // Si el cliente vuelve del pago (botón atrás / otra pestaña), recupera los botones
 function resetPlans(){ document.querySelectorAll('.plan').forEach(function(b){ b.disabled=false; if(b.dataset.orig)b.innerHTML=b.dataset.orig; }); }
-window.addEventListener('pageshow', resetPlans);
-document.addEventListener('visibilitychange', function(){ if(!document.hidden){ resetPlans(); if(TOKEN){ post("/me",{token:TOKEN}).then(function(r){ if(r&&r.ok) setBal(r.data.available); }).catch(function(){}); } } });
-window.addEventListener('focus', function(){ if(TOKEN){ post("/me",{token:TOKEN}).then(function(r){ if(r&&r.ok) setBal(r.data.available); }).catch(function(){}); } });
+window.addEventListener('pageshow', function(){ resetPlans(); try{updateCounter();}catch(e){} });
+document.addEventListener('visibilitychange', function(){ if(!document.hidden){ resetPlans(); try{updateCounter();}catch(e){} if(TOKEN){ post("/me",{token:TOKEN}).then(function(r){ if(r&&r.ok) setBal(r.data.available); }).catch(function(){}); } } });
+window.addEventListener('focus', function(){ try{updateCounter();}catch(e){} if(TOKEN){ post("/me",{token:TOKEN}).then(function(r){ if(r&&r.ok) setBal(r.data.available); }).catch(function(){}); } });
 
 document.getElementById("logout").onclick=(e)=>{ e.preventDefault(); try{localStorage.removeItem("bpms_tok");}catch(e){} location.href=location.pathname; };
 
