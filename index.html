@@ -606,28 +606,33 @@
   function renderRows(){
     var w=$('#rows'); w.innerHTML='';
     if(!queue.length){ w.innerHTML='<div class="empty">Dale play para empezar la rotación: se alterna música y anuncios automáticamente.</div>'; return; }
-    var start=Math.max(0,qi);
-    var bufShown=0;   // mapea las filas de música que vienen a los títulos reales del buffer
-    for(var i=start;i<Math.min(queue.length,start+8);i++){ (function(i){
-      var it=queue[i], isAd=it.kind==='ad', isCur=i===qi;
-      var dur = '—';  // sin duraciones inventadas; la duración real se ve en el reproductor al sonar
+    var _gen=function(x){ return !x || x==='Librería Sisan' || x==='Música'; };
+    // Solo mostramos lo esencial: lo que suena ahora + la próxima canción + el próximo anuncio.
+    var rows=[{i:qi,isCur:true}];
+    var haveSong=false, haveAd=false;
+    for(var i=qi+1;i<queue.length && !(haveSong&&haveAd);i++){
+      if(queue[i].kind==='ad'){ if(!haveAd){ rows.push({i:i,isCur:false}); haveAd=true; } }
+      else { if(!haveSong){ rows.push({i:i,isCur:false}); haveSong=true; } }
+    }
+    var bufShown=0;
+    rows.forEach(function(r){
+      var it=queue[r.i], isAd=it.kind==='ad', isCur=r.isCur;
       var d=document.createElement('div'); d.className='row'+(isAd?' ad':'')+(isCur?' cur':'');
-      var label = isAd?'Anuncio':(isCur?(playing?'Sonando ahora':'En pausa'):'En cola');
-      var right = (isCur&&playing) ? '<span class="nowtag" id="rowtag">AL AIRE</span>' : '<span class="dur mono">'+(isCur?'—':dur)+'</span>';
+      var label = isCur ? (playing?'Sonando ahora':'En pausa') : (isAd?'Próximo anuncio':'Próxima canción');
+      var right = (isCur&&playing) ? '<span class="nowtag" id="rowtag">AL AIRE</span>' : '<span class="dur mono">'+(isCur?'—':'—')+'</span>';
       d.innerHTML='<span class="ic">'+(isAd?'📢':'🎵')+'</span><span class="g"><b></b><span>'+label+'</span></span>'+right;
       var _title;
-      var _gen=function(x){ return !x || x==='Librería Sisan' || x==='Música'; };
       if(isAd){ _title = it.name||'Anuncio'; }
-      else if(isCur){                                        // la que suena/seleccionada: su título real (coincide con el reproductor)
+      else if(isCur){                                        // lo que suena: su título real (coincide con el reproductor)
         if(nowTitle && !_gen(nowTitle)){ _title = nowTitle; }
         else if(!_gen(it.name)){ _title = it.name; }
-        else { var _bc=libBuf[0]; _title = (_bc&&!_gen(_bc.t))?_bc.t:(it.name||'Música'); }
+        else { var _bc=libBuf[0]; _title = (_bc&&!_gen(_bc.t))?_bc.t:(it.name||'Música'); if(_bc&&!_gen(_bc.t)) bufShown=1; }
       }
       else if(it.lib && !it.id){ var _b=libBuf[bufShown++]; _title = (_b&&_b.t)?_b.t:'Librería Sisan'; }
       else { _title = it.name||'Música'; }
       d.querySelector('b').textContent = _title;
       w.appendChild(d);
-    })(i); }
+    });
   }
 
   function elapsed(){ if(cur.isAudio&&cur.el){ return cur.el.currentTime||0; } return cur.acc + (playing?(Date.now()-cur.startAt)/1000:0); }
