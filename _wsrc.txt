@@ -520,6 +520,33 @@ async function handleAdmin(req, env, path) {
     return json({ ok:true, candidatas_numericas:cand.length, muestra_keys:cand.slice(0,30).map(c=>({t:c.t,k:c.k})), id3_probe:probes });
   }
 
+  // Lista las canciones sin nombre (título = número) y guarda nombres reconocidos.
+  if (path === "/admin/music/names") {
+    const obj = await env.REPERTORIO.get("_manifest/repertorio.json");
+    if(!obj) return json({ error:"no manifest" }, 503);
+    let m; try{ m = await obj.json(); }catch(e){ return json({ error:"manifest parse" }, 500); }
+    if(!m.songs) return json({ error:"no songs" }, 503);
+    const numeric = (t)=>{ t=String(t||'').trim(); return !t || /^\(?\d+\)?$/.test(t) || !/[a-záéíóúñ]/i.test(t); };
+    const isUnnamed = (t)=>{ t=String(t||''); return /repertorio/i.test(t) && numeric(t.replace(/^\s*\d{0,4}\s*repertorio\s+/i,'')); };
+    // GUARDAR nombres: body.names = { id: "Artista – Título", ... }
+    if (body.names && typeof body.names === "object") {
+      let saved=0, skipped=0;
+      const clean = (s)=> String(s||'').replace(/\s+/g,' ').replace(/[\u0000-\u001f]/g,'').trim().slice(0,200);
+      for (const id in body.names) {
+        const s = m.songs[id];
+        const nt = clean(body.names[id]);
+        if (s && nt && /[a-záéíóúñ]/i.test(nt)) { s.t = nt; saved++; } else skipped++;
+      }
+      await env.REPERTORIO.put("_manifest/repertorio.json", JSON.stringify(m), { httpMetadata:{ contentType:"application/json" } });
+      _manifest = m; _manifestAt = Date.now();
+      return json({ ok:true, saved, skipped });
+    }
+    // LISTAR sin nombre
+    const list = [];
+    for (const id of Object.keys(m.songs)) { if (isUnnamed(m.songs[id].t)) list.push({ id, t: m.songs[id].t }); }
+    return json({ ok:true, total: list.length, items: list });
+  }
+
   if (path === "/admin/clients") {
     const list = await env.BPMS_KV.list({ prefix: "client:" });
     const out = [];
