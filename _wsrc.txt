@@ -438,21 +438,46 @@ async function handleAdmin(req, env, path) {
   if (req.method === "POST") { try { body = await req.json(); } catch (e) {} }
   if (!isAdmin(req, env, body)) return json({ error: "No autorizado" }, 401);
 
-  if (path === "/admin/music/audit") {
-    const m = await getManifest(env);
-    if(!m || !m.songs) return json({ error:"no manifest" }, 503);
+  if (path === "/admin/music/fixtitles") {
+    const obj = await env.REPERTORIO.get("_manifest/repertorio.json");
+    if(!obj) return json({ error:"no manifest" }, 503);
+    let m; try{ m = await obj.json(); }catch(e){ return json({ error:"manifest parse" }, 500); }
+    if(!m.songs) return json({ error:"no songs" }, 503);
+    const GEN = /\s*\(\s*(salsa|bachata|merengue|merngue|cumbia|vallenato|bolero|reggae|cristiana|gospel|tropical|balada|romantica|romántica)\s*\)\s*$/i;
+    const clean = (t)=>{
+      let s = String(t||'');
+      s = s.replace(/\.mp3$/i,'');
+      s = s.replace(/^\s*\d{0,4}\s*repertorio\s+/i,'');   // quita "Repertorio " o "2024 repertorio "
+      s = s.replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#0?39;/g,"'");
+      s = s.replace(GEN,'');
+      s = s.replace(/\s{2,}/g,' ').trim();
+      return s;
+    };
+    const bad = (t)=>{ t=String(t||'').trim(); return /repertorio/i.test(t) || /^\(?\d+\)?$/.test(t) || !/[a-záéíóúñ]/i.test(t); };
+    const numeric = (t)=>{ t=String(t||'').trim(); return !t || /^\(?\d+\)?$/.test(t) || !/[a-záéíóúñ]/i.test(t); };
     const ids = Object.keys(m.songs);
-    const isJunk = (t)=>{ t=String(t||'').trim(); return /repertorio/i.test(t) || /^\(?\d+\)?$/.test(t) || !/[a-záéíóúñ]/i.test(t); };
-    let junk=[], clean=0;
-    for(const id of ids){ const s=m.songs[id]||{}; if(isJunk(s.t)) junk.push({id, t:s.t, k:s.k, g:s.g}); else clean++; }
-    let id3=[];
-    for(const j of junk.slice(0,6)){
-      try{ const obj = await env.REPERTORIO.get(j.k, { range:{ offset:0, length:300000 } });
-        if(obj){ const ab=await obj.arrayBuffer(); id3.push({ k:j.k, titulo_actual:j.t, id3:parseID3(ab) }); }
-        else id3.push({ k:j.k, err:"no obj" });
-      }catch(e){ id3.push({ k:j.k, err:''+e }); }
+    let changes=[], unfixableIds=[], sample=[];
+    for(const id of ids){
+      const s=m.songs[id]; const t=s.t||'';
+      if(!bad(t)) continue;
+      let nt = clean(t);
+      if(numeric(nt)){ const fromKey = clean(String(s.k||'')); if(!numeric(fromKey)) nt = fromKey; }
+      if(numeric(nt)){ unfixableIds.push(id); if(sample.length<18) sample.push({ before:t, after:"(sin nombre — se oculta de la rotación)" }); continue; }
+      if(nt && nt!==t){ changes.push({id, nt}); if(sample.length<18) sample.push({ before:t, after:nt }); }
     }
-    return json({ ok:true, total:ids.length, clean, junk_count:junk.length, junk_sample:junk.slice(0,20), id3_probe:id3 });
+    if(body.apply === true){
+      for(const c of changes){ m.songs[c.id].t = c.nt; }
+      let hidden=0;
+      for(const id of unfixableIds){
+        if(m.genres){ for(const g in m.genres){ const ix=m.genres[g].indexOf(id); if(ix>=0) m.genres[g].splice(ix,1); } }
+        if(Array.isArray(m.chooser)){ const cx=m.chooser.indexOf(id); if(cx>=0) m.chooser.splice(cx,1); }
+        hidden++;
+      }
+      await env.REPERTORIO.put("_manifest/repertorio.json", JSON.stringify(m), { httpMetadata:{ contentType:"application/json" } });
+      _manifest = m; _manifestAt = Date.now();
+      return json({ ok:true, applied:true, renombradas:changes.length, ocultadas:hidden });
+    }
+    return json({ ok:true, dry:true, total:ids.length, renombrar:changes.length, ocultar:unfixableIds.length, sample });
   }
 
   if (path === "/admin/clients") {
