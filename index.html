@@ -528,7 +528,7 @@
   function schSummary(s){ if(!s) return 'Suena siempre'; var p=[];
     if(s.start||s.end) p.push('📅 '+(s.start||'…')+' → '+(s.end||'…'));
     var dd=DAYORDER.filter(function(k){return s.days&&s.days[k];}); if(dd.length<7) p.push(dd.map(function(k){return DAYL[k];}).join(''));
-    if(s.from||s.to) p.push('🕒 '+(s.from||'00:00')+'–'+(s.to||'24:00'));
+    if(s.from&&s.to) p.push('🕒 '+s.from+'–'+s.to); else if(s.from) p.push('🕒 desde '+s.from); else if(s.to) p.push('🕒 hasta '+s.to);
     return p.length?p.join(' · '):'Suena siempre'; }
   function badge(item,kind){ var s=effSch(item,kind),st=schState(s),cls=st===true?'ok':(st==='pre'?'warn':'off'); return '<span class="chip '+cls+'">'+schLabel(st)+'</span> <span class="schsum">'+schSummary(s)+'</span>'; }
   function attachSched(box,obj,isAd,onChange){ if(!obj.sch)obj.sch=newSch(); var s=obj.sch;
@@ -573,6 +573,7 @@
       d.innerHTML='<span class="ic">'+(isAd?'📢':'🎵')+'</span><span class="g"><b></b><span>'+label+'</span></span>'+right;
       var _title;
       if(isAd){ _title = it.name||'Anuncio'; }
+      else if(isCur){ _title = it.name||'Música'; }          // la que suena: siempre su título real (coincide con el reproductor)
       else if(it.lib && !it.id){ var _b=libBuf[bufShown++]; _title = (_b&&_b.t)?_b.t:'Librería Sisan'; }
       else { _title = it.name||'Música'; }
       d.querySelector('b').textContent = _title;
@@ -637,7 +638,7 @@
     $('#pfill').style.width=Math.min(100,(t?e/t:0)*100)+'%';
     $('#tcur').textContent=fmt(e); $('#ttot').textContent=t?fmt(t):'0:00';
     var rem=Math.max(0,t-e); $('#cue').innerHTML='Próximo en <b>'+fmt(rem)+'</b>';
-    var tg=$('#rowtag'); if(tg)tg.textContent='AL AIRE · -'+fmt(rem);
+    var tg=$('#rowtag'); if(tg)tg.textContent='AL AIRE';
     if(!cur.isAudio && e>=t){ advance(); }
     raf=requestAnimationFrame(loop);
   }
@@ -729,10 +730,12 @@
       head.querySelector('.play').onclick=function(){previewAd(a);};
       head.querySelector('.prog').onclick=function(){ if(ed.hidden){ attachSched(ed,a,true,function(){ stEl.innerHTML=badge(a,'ad'); buildQueue(); saveAdSchedule(a); }); ed.hidden=false; } else { ed.hidden=true; } };
       head.querySelector('.sw-toggle').onclick=function(){a.on=!(a.on!==false); renderAds(); buildQueue();};
-      head.querySelector('.rm').onclick=function(){ delete sel.ad[a.id]; ads=ads.filter(function(x){return x!==a;}); renderAds(); buildQueue(); };
+      head.querySelector('.rm').onclick=function(){ if(!confirm('¿Borrar este anuncio? No se puede deshacer.'))return; delete sel.ad[a.id]; ads=ads.filter(function(x){return x!==a;}); renderAds(); buildQueue(); };
       wrap.appendChild(head); wrap.appendChild(ed); w.appendChild(wrap); }); refreshBulk('ad'); }
-  $('#adFile').addEventListener('change',function(e){ Array.prototype.forEach.call(e.target.files,function(f){ if(/audio/.test(f.type))ads.push({id:nid(),type:'audio',name:f.name,url:URL.createObjectURL(f),on:true}); }); renderAds(); buildQueue(); });
-  $('#genAd').addEventListener('click',function(){ var t=($('#adText')||{}).value.trim(); if(!t)return; ads.push({id:nid(),type:'text',text:t,on:true}); renderAds(); buildQueue(); $('#adText').value=''; });
+  var AD_BLOCK=["reggaeton","reguetón","regueton","perreo","coño","cono","carajo","cabron","cabrón","puta","puto","puton","putón","mierda","joder","pendejo","pendeja","mamon","mamón","mamabicho","chingar","chingada","verga","pinga","culero","maricon","maricón","sexo","sexual","porno","xxx","desnuda","desnudo","orgasmo","tetas","nalgas","follar","cachonda","cachondo"];
+  function adNameBad(s){ var t=(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); for(var i=0;i<AD_BLOCK.length;i++){ var w=AD_BLOCK[i].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); var re=new RegExp('(^|[^a-z0-9])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z0-9]|$)'); if(re.test(t)) return AD_BLOCK[i]; } return null; }
+  $('#adFile').addEventListener('change',function(e){ Array.prototype.forEach.call(e.target.files,function(f){ if(/audio/.test(f.type)){ var bad=adNameBad(f.name); if(bad){ alert('Ese anuncio no se puede subir: el nombre contiene contenido no permitido ("'+bad+'"). Cámbialo y vuelve a intentar.'); return; } ads.push({id:nid(),type:'audio',name:f.name,url:URL.createObjectURL(f),on:true}); } }); renderAds(); buildQueue(); try{e.target.value='';}catch(_){} });
+  $('#genAd').addEventListener('click',function(){ var t=($('#adText')||{}).value.trim(); if(!t)return; var bad=adNameBad(t); if(bad){ alert('Ese texto tiene contenido no permitido ("'+bad+'"). Cámbialo.'); return; } ads.push({id:nid(),type:'text',text:t,on:true}); renderAds(); buildQueue(); $('#adText').value=''; });
 
   /* horario */
   var sched={days:{mon:1,tue:1,wed:1,thu:1,fri:1,sat:1,sun:0},open:'08:00',close:'21:00',respect:true};

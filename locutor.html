@@ -490,13 +490,16 @@ function renderBank(){
     row.innerHTML='<button type="button" class="jprev" style="background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:6px 10px;font-size:13px;flex:none">▶</button>'
       +'<div style="flex:1;min-width:0"><b>'+j.name+'</b><div class="foot">'+j.genre+(j.mood?' · '+j.mood:'')+(j.energy?' · '+j.energy:'')+'</div></div>'
       +'<span style="font-size:13px;color:'+(on?'var(--acc)':'var(--mut)')+';flex:none">'+(on?'✓ Elegido':'Elegir')+'</span>';
-    row.querySelector('.jprev').onclick=(ev)=>{ ev.stopPropagation(); try{ bankAudio.pause(); }catch(e){} bankAudio.src=API+j.url; bankAudio.currentTime=0; bankAudio.play().catch(()=>{}); };
+    row.querySelector('.jprev').setAttribute('data-url', API+j.url);
+    row.querySelector('.jprev').onclick=(ev)=>{ ev.stopPropagation(); var same=(bankAudio.src===API+j.url); if(same && !bankAudio.paused){ bankAudio.pause(); } else { try{ bankAudio.pause(); }catch(e){} bankAudio.src=API+j.url; bankAudio.currentTime=0; bankAudio.play().catch(()=>{}); } };
     row.onclick=()=>{ bankJingle={id:j.id,name:j.name,url:API+j.url}; renderBank(); };
     list.appendChild(row);
   });
 }
 (function(){ const g=document.getElementById('bankGenre'); if(g) g.addEventListener('change',renderBank);
   const mr2=document.getElementById('mrange2'); if(mr2) mr2.addEventListener('input',()=>{ musicLevel=mr2.value/100; document.getElementById('mlvl2').textContent=mr2.value+'%'; }); })();
+function updateJprev(){ try{ var pu=(!bankAudio.paused)?bankAudio.src:null; document.querySelectorAll('#bankList .jprev').forEach(function(b){ var u=b.getAttribute('data-url'); b.textContent=(pu&&u===pu)?'⏸':'▶'; }); }catch(e){} }
+bankAudio.addEventListener('play',updateJprev); bankAudio.addEventListener('pause',updateJprev); bankAudio.addEventListener('ended',updateJprev);
 loadBank();
 (function(){ const mr=document.getElementById('mrange'); mr.addEventListener('input',()=>{ musicLevel=mr.value/100; document.getElementById('mlvl').textContent=mr.value+'%'; }); })();
 
@@ -632,8 +635,8 @@ window.stopPreviews=function(){ try{document.getElementById('player').pause();}c
   const urlTok=new URLSearchParams(location.search).get("t");
   if(urlTok){ t=urlTok; try{ localStorage.setItem("bpms_tok",urlTok); }catch(e){} try{ history.replaceState(null,'',location.pathname); }catch(e){} }
   if(!t){ try{ t=localStorage.getItem("bpms_tok"); }catch(e){} }
-  if(t){ TOKEN=t; const res=await post("/me",{token:t});
-    if(res.ok){ enterApp(res.data.name,res.data.available); } else { try{localStorage.removeItem("bpms_tok");}catch(e){} } }
+  if(t){ try{ document.getElementById("authCard").classList.add("hidden"); }catch(e){} TOKEN=t; const res=await post("/me",{token:t});
+    if(res.ok){ enterApp(res.data.name,res.data.available); } else { try{localStorage.removeItem("bpms_tok");}catch(e){} try{ document.getElementById("authCard").classList.remove("hidden"); }catch(e){} } }
   const pago=new URLSearchParams(location.search).get("pago");
   if(pago==="ok"){
     const m=document.getElementById("buyMsg"); if(m) show(m,"¡Pago recibido! Tus anuncios se acreditan en unos segundos.","ok");
