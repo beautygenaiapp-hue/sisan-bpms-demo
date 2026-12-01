@@ -450,7 +450,7 @@
 
   /* ===== estado ===== */
   var API="https://bpms-voice.beautygenaiapp.workers.dev";
-  var playing=false, source='lib', ambiente='variada', libMix='variada';
+  var playing=false, source='lib', ambiente='variada', libMix='variada', _mixLocalAt=0;
   var adGap=3; try{ var _g=parseInt(localStorage.getItem('bpms_adgap')||'3',10); if(_g>=1&&_g<=6) adGap=_g; }catch(e){}  // canciones entre anuncios
   var playToken=0;
   var nowTitle='';   // título real de lo que suena ahora (sobrevive a reconstrucciones de la cola)
@@ -740,7 +740,7 @@
   function applyAdGapUI(){ $$('#adgap button').forEach(function(x){ x.setAttribute('aria-pressed', parseInt(x.dataset.gap,10)===adGap?'true':'false'); }); var n=$('#adgapNote'); if(n) n.textContent = (adGap===1) ? 'Suena 1 anuncio después de cada canción.' : ('Suena 1 anuncio cada '+adGap+' canciones.'); }
   var _ag=$('#adgap'); if(_ag) _ag.addEventListener('click',function(e){ var b=e.target.closest('button[data-gap]'); if(!b)return; adGap=Math.max(1,Math.min(6,parseInt(b.dataset.gap,10)||3)); try{ localStorage.setItem('bpms_adgap', String(adGap)); }catch(e2){} applyAdGapUI(); buildQueue(); });
   function acctTok(){ try{ return localStorage.getItem('bpms_tok')||''; }catch(e){ return ''; } }
-  function saveMusicMix(){ var t=acctTok(); if(!t)return; try{ fetch(API+'/music/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,mix:libMix})}); }catch(e){} }
+  function saveMusicMix(){ _mixLocalAt=Date.now(); var t=acctTok(); if(!t)return; try{ fetch(API+'/music/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,mix:libMix})}); }catch(e){} }
   function applyLibMix(){ var g=(libMix==='variada')?'variada':libMix.split(':')[0]; $$('#amb button').forEach(function(x){ x.setAttribute('aria-pressed', x.dataset.g===g?'true':'false'); }); }
   // Los guardados de anuncios van EN FILA (uno tras otro), nunca dos a la vez.
   // El servidor guarda toda la lista de anuncios junta, así que dos guardados simultáneos
@@ -781,9 +781,19 @@
     }catch(e){}
     return false;
   }
-  (function(){ var _lastAdSync=0; function syncAds(){ if(_adSaving>0)return; var n=Date.now(); if(n-_lastAdSync<4000)return; _lastAdSync=n; if(acctTok()) reloadAds(); }
-    document.addEventListener('visibilitychange',function(){ if(!document.hidden) syncAds(); });
-    window.addEventListener('focus',syncAds); })();
+  (function(){ var _lastAdSync=0, _mixSyncing=false;
+    function syncAds(){ if(_adSaving>0)return; var n=Date.now(); if(n-_lastAdSync<4000)return; _lastAdSync=n; if(acctTok()) reloadAds(); }
+    async function syncMix(){ if(_mixSyncing) return; var t=acctTok(); if(!t) return;
+      if(Date.now()-_mixLocalAt < 10000) return;   // no revertir un cambio local recién hecho
+      _mixSyncing=true;
+      try{ var mr=await fetch(API+'/music/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var md=await mr.json();
+        if(md&&md.ok&&md.mix&&md.mix!==libMix){ libMix=md.mix; applyLibMix(); libBuf=[]; fillLibBuf(); }   // aplica solo a las próximas canciones; no corta la actual
+      }catch(e){} _mixSyncing=false; }
+    function syncRemote(){ syncAds(); syncMix(); }
+    document.addEventListener('visibilitychange',function(){ if(!document.hidden) syncRemote(); });
+    window.addEventListener('focus',syncRemote);
+    setInterval(syncRemote, 45000);   // sincronización en vivo: cambios hechos desde otro dispositivo entran solos (~45s), sin tocar el equipo de la tienda
+  })();
 
   // ---- Aportar música al repertorio Sisan ----
   var contribFileObj=null;
