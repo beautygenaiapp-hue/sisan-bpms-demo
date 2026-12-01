@@ -738,9 +738,10 @@
   function setSource(s){ source=s; var sl=$('#src-lib'); if(sl) sl.hidden=s!=='lib'; var sm=$('#src-mine'); if(sm) sm.hidden=s!=='mine'; qi=0; buildQueue(); if(playing)playItem(); }
   $('#amb').addEventListener('click',function(e){ var b=e.target.closest('button[data-g]'); if(!b)return; $$('#amb button').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')}); var g=b.dataset.g; libMix=(g==='variada')?'variada':(g+':100'); libBuf=[]; fillLibBuf(); qi=0; buildQueue(); if(playing)playItem(); saveMusicMix(); });
   function applyAdGapUI(){ $$('#adgap button').forEach(function(x){ x.setAttribute('aria-pressed', parseInt(x.dataset.gap,10)===adGap?'true':'false'); }); var n=$('#adgapNote'); if(n) n.textContent = (adGap===1) ? 'Suena 1 anuncio después de cada canción.' : ('Suena 1 anuncio cada '+adGap+' canciones.'); }
-  var _ag=$('#adgap'); if(_ag) _ag.addEventListener('click',function(e){ var b=e.target.closest('button[data-gap]'); if(!b)return; adGap=Math.max(1,Math.min(6,parseInt(b.dataset.gap,10)||3)); try{ localStorage.setItem('bpms_adgap', String(adGap)); }catch(e2){} applyAdGapUI(); buildQueue(); });
+  var _ag=$('#adgap'); if(_ag) _ag.addEventListener('click',function(e){ var b=e.target.closest('button[data-gap]'); if(!b)return; adGap=Math.max(1,Math.min(6,parseInt(b.dataset.gap,10)||3)); try{ localStorage.setItem('bpms_adgap', String(adGap)); }catch(e2){} applyAdGapUI(); buildQueue(); saveAdGap(); });
   function acctTok(){ try{ return localStorage.getItem('bpms_tok')||''; }catch(e){ return ''; } }
   function saveMusicMix(){ _mixLocalAt=Date.now(); var t=acctTok(); if(!t)return; try{ fetch(API+'/music/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,mix:libMix})}); }catch(e){} }
+  function saveAdGap(){ _mixLocalAt=Date.now(); var t=acctTok(); if(!t)return; try{ fetch(API+'/music/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,adGap:adGap})}); }catch(e){} }
   function applyLibMix(){ var g=(libMix==='variada')?'variada':libMix.split(':')[0]; $$('#amb button').forEach(function(x){ x.setAttribute('aria-pressed', x.dataset.g===g?'true':'false'); }); }
   // Los guardados de anuncios van EN FILA (uno tras otro), nunca dos a la vez.
   // El servidor guarda toda la lista de anuncios junta, así que dos guardados simultáneos
@@ -757,7 +758,7 @@
   async function loadAccount(){
     var t=acctTok(); if(!t) return;
     try{ var meR=await fetch(API+'/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var me=await meR.json(); if(me&&me.ok&&me.name){ var h=document.querySelector('.acct h2'); if(h)h.textContent=me.name; } }catch(e){}
-    try{ var mr=await fetch(API+'/music/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var md=await mr.json(); if(md&&md.ok&&md.mix){ libMix=md.mix; applyLibMix(); } }catch(e){}
+    try{ var mr=await fetch(API+'/music/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var md=await mr.json(); if(md&&md.ok){ if(md.mix){ libMix=md.mix; applyLibMix(); } if(md.adGap){ adGap=md.adGap; try{ localStorage.setItem('bpms_adgap', String(adGap)); }catch(e3){} applyAdGapUI(); } } }catch(e){}
     libBuf=[]; fillLibBuf();
     await reloadAds();
   }
@@ -789,7 +790,10 @@
       if(Date.now()-_mixLocalAt < 10000) return;   // no revertir un cambio local recién hecho
       _mixSyncing=true;
       try{ var mr=await fetch(API+'/music/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var md=await mr.json();
-        if(md&&md.ok&&md.mix&&md.mix!==libMix){ libMix=md.mix; applyLibMix(); libBuf=[]; fillLibBuf(); }   // aplica solo a las próximas canciones; no corta la actual
+        if(md&&md.ok){
+          if(md.mix&&md.mix!==libMix){ libMix=md.mix; applyLibMix(); libBuf=[]; fillLibBuf(); }   // ambiente: aplica a las próximas canciones; no corta la actual
+          if(md.adGap&&md.adGap!==adGap){ adGap=md.adGap; try{ localStorage.setItem('bpms_adgap', String(adGap)); }catch(e2){} applyAdGapUI(); buildQueue(); }   // frecuencia de anuncios: entra desde otro dispositivo
+        }
       }catch(e){} _mixSyncing=false; }
     function syncRemote(){ syncAds(); syncMix(); }
     document.addEventListener('visibilitychange',function(){ if(!document.hidden) syncRemote(); });
