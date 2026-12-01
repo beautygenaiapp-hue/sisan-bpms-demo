@@ -325,7 +325,7 @@ function renderVoices(){
     const d=document.createElement("div");
     d.className="voice"+(v.id===voiceId?" sel":"");
     d.innerHTML='<div class="vn">'+v.name+'</div><div class="vd">'+v.desc+'</div><span class="vg">'+v.tag+'</span>';
-    d.onclick=()=>{ voiceId=v.id; renderVoices(); };
+    d.onclick=()=>{ voiceId=v.id; try{localStorage.setItem('bpms_voice',voiceId);}catch(e){} renderVoices(); };
     box.appendChild(d);
   });
 }
@@ -335,13 +335,14 @@ function renderTones(){
     const t=document.createElement("div");
     t.className="tone"+(k===toneKey?" sel":"");
     t.textContent=TONES[k].label;
-    t.onclick=()=>{ toneKey=k; renderTones(); };
+    t.onclick=()=>{ toneKey=k; try{localStorage.setItem('bpms_tone',toneKey);}catch(e){} renderTones(); };
     box.appendChild(t);
   });
 }
 function adsCost(n){ return Math.max(1, Math.ceil(n/600)); }
 const textEl=document.getElementById("text");
 textEl.addEventListener("input",()=>{
+  try{localStorage.setItem('bpms_draft',textEl.value);}catch(e){}
   const n=textEl.value.length;
   const c=adsCost(n);
   document.getElementById("counter").textContent=n+" caracteres · "+c+" anuncio"+(c===1?"":"s");
@@ -455,10 +456,14 @@ document.querySelectorAll(".plan").forEach(b=>{
 // Si el cliente vuelve del pago (botón atrás / otra pestaña), recupera los botones
 function resetPlans(){ document.querySelectorAll('.plan').forEach(function(b){ b.disabled=false; if(b.dataset.orig)b.innerHTML=b.dataset.orig; }); }
 window.addEventListener('pageshow', resetPlans);
-document.addEventListener('visibilitychange', function(){ if(!document.hidden) resetPlans(); });
+document.addEventListener('visibilitychange', function(){ if(!document.hidden){ resetPlans(); if(TOKEN){ post("/me",{token:TOKEN}).then(function(r){ if(r&&r.ok) setBal(r.data.available); }).catch(function(){}); } } });
+window.addEventListener('focus', function(){ if(TOKEN){ post("/me",{token:TOKEN}).then(function(r){ if(r&&r.ok) setBal(r.data.available); }).catch(function(){}); } });
 
 document.getElementById("logout").onclick=(e)=>{ e.preventDefault(); try{localStorage.removeItem("bpms_tok");}catch(e){} location.href=location.pathname; };
 
+try{ var _sv=localStorage.getItem('bpms_voice'); if(_sv && VOICES.some(function(v){return v.id===_sv;})) voiceId=_sv; }catch(e){}
+try{ var _st=localStorage.getItem('bpms_tone'); if(_st && TONES[_st]) toneKey=_st; }catch(e){}
+try{ var _sd=localStorage.getItem('bpms_draft'); if(_sd && textEl && !textEl.value){ textEl.value=_sd; textEl.dispatchEvent(new Event('input')); } }catch(e){}
 renderVoices(); renderTones();
 
 // --- Música de fondo (mezcla en el navegador; no sube nada al servidor) ---
@@ -664,7 +669,7 @@ async function saveToAccount(btn){
     var name='Anuncio '+_d.toLocaleDateString('es-PR',{day:'2-digit',month:'short'})+' '+_d.toLocaleTimeString('es-PR',{hour:'numeric',minute:'2-digit'})+_snip;
     var r=await fetch('https://bpms-voice.beautygenaiapp.workers.dev/ad/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok,name:name,audio_b64:b64})});
     var d=await r.json().catch(function(){return {};});
-    if(r.ok&&d.ok){ btn.textContent='✓ Guardado en tu cuenta'; if(msg){ if(EMBED){ msg.innerHTML='Ya está en tu cuenta. <a href="#" id="toEmisora" style="color:var(--acc);font-weight:700;text-decoration:none">Volver a la emisora →</a>'; var te=document.getElementById('toEmisora'); if(te) te.onclick=function(ev){ ev.preventDefault(); try{ window.parent.closeCreator(); }catch(e){} }; } else { msg.innerHTML='Ya está en tu cuenta. <a href="index.html" style="color:var(--acc);font-weight:700;text-decoration:none">Ir a la emisora → Anuncios para programarlo →</a>'; } } }
+    if(r.ok&&d.ok){ try{localStorage.removeItem('bpms_draft');}catch(e){} btn.textContent='✓ Guardado en tu cuenta'; if(msg){ if(EMBED){ msg.innerHTML='Ya está en tu cuenta. <a href="#" id="toEmisora" style="color:var(--acc);font-weight:700;text-decoration:none">Volver a la emisora →</a>'; var te=document.getElementById('toEmisora'); if(te) te.onclick=function(ev){ ev.preventDefault(); try{ window.parent.closeCreator(); }catch(e){} }; } else { msg.innerHTML='Ya está en tu cuenta. <a href="index.html" style="color:var(--acc);font-weight:700;text-decoration:none">Ir a la emisora → Anuncios para programarlo →</a>'; } } }
     else { btn.textContent=old; btn.disabled=false; if(msg)msg.textContent=(d&&d.error)||'No se pudo guardar.'; }
   }catch(e){ btn.textContent=old; btn.disabled=false; if(msg)msg.textContent='Error al guardar.'; }
 }
