@@ -971,6 +971,18 @@
   window.stationResumeAfterPreview=function(){ if(!_weParsedStation) return; _weParsedStation=false; var w=_stationWasPlaying; _stationWasPlaying=false; if(w && cur.isAudio && cur.el){ try{ cur.el.play().catch(function(){}); }catch(e){} } };
   $$('.js-open-creator').forEach(function(a){ a.addEventListener('click',function(e){ e.preventDefault(); openCreator(); }); });
   var _cc=$('#creatorClose'); if(_cc) _cc.addEventListener('click', closeCreator);
+  // En iPhone/iPad, iOS no permite que una web cambie el volumen por software (solo botones físicos).
+  // Ocultamos el deslizador y mostramos una nota, para no confundir al cliente.
+  (function(){
+    var ua=navigator.userAgent||'';
+    var isIOS = /iPhone|iPod|iPad/.test(ua) || (navigator.platform==='MacIntel' && (navigator.maxTouchPoints||0)>1);
+    if(!isIOS) return;
+    function hideVol(el){ if(!el||el.dataset.iosHidden) return; try{ el.dataset.iosHidden='1'; el.style.display='none';
+      if(el.parentNode && !el.parentNode.querySelector('.iosvolnote')){ var n=document.createElement('span'); n.className='iosvolnote'; n.style.cssText='font-size:11px;color:#8a97a8;white-space:nowrap'; n.textContent='Volumen: usa los botones del iPhone'; el.parentNode.appendChild(n); } }catch(e){} }
+    function run(){ hideVol(document.getElementById('vol')); hideVol(document.getElementById('ovVol')); }
+    run();
+    document.addEventListener('click', function(){ setTimeout(run, 300); }, true);  // captura el control del creador cuando se abre
+  })();
   OC.init();  // arranca la reserva local (caché offline) y el modo sin conexión
   try{ window.__bpms={ oc:function(){return OC.stats();}, src:function(){return {music:(musicEl.currentSrc||musicEl.src), ad:(adEl.currentSrc||adEl.src)};} }; }catch(e){}
   // Reproducción continua en segundo plano: la música NO se pausa al cambiar de pestaña
