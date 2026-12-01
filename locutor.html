@@ -64,6 +64,18 @@
   .plan:hover{border-color:var(--acc)}
   .plan:disabled{opacity:.6;cursor:wait}
   .plan span{font-weight:500;font-size:12px;color:var(--mut)}
+  /* --- Flujo guiado / jerarquia visual --- */
+  .howto{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:13px 16px;margin-bottom:16px}
+  .howto .ht{font-weight:700;font-size:13px;color:var(--ink)}
+  .howto .st{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--mut)}
+  .howto .st b{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:999px;background:var(--acc);color:#0a0d12;font-size:12px;font-weight:800;flex:none}
+  .stepnum{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.6px;color:var(--acc);background:rgba(255,122,47,.12);border:1px solid rgba(255,122,47,.35);border-radius:999px;padding:2px 11px;margin-bottom:12px}
+  .hero{background:linear-gradient(180deg,rgba(255,122,47,.12),rgba(255,122,47,.03));border:1.5px solid var(--acc);box-shadow:0 0 0 3px rgba(255,122,47,.07)}
+  .hero h2{font-size:18px;color:var(--acc);text-transform:none;letter-spacing:0;margin:0 0 10px}
+  .badge-start{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.8px;color:#0a0d12;background:var(--acc);border-radius:999px;padding:3px 11px;margin-bottom:10px}
+  .orline{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:12px;margin:20px 0 12px}
+  .orline::before,.orline::after{content:"";flex:1;height:1px;background:var(--line)}
+  .genbtn{font-size:16px;padding:15px 30px}
 </style>
 </head>
 <body>
@@ -109,19 +121,19 @@
 
   <!-- App -->
   <div id="app" class="hidden">
-    <div class="card">
-      <h2>1 · Escoge el locutor</h2>
-      <div class="voices" id="voices"></div>
+    <!-- Guía rápida de 3 pasos -->
+    <div class="howto">
+      <span class="ht">Tu anuncio en 3 pasos:</span>
+      <span class="st"><b>1</b> Gio te escribe el texto</span>
+      <span class="st"><b>2</b> Escoge la voz y el tono</span>
+      <span class="st"><b>3</b> Genera y guárdalo</span>
     </div>
-    <div class="card">
-      <h2>2 · Escoge el tono</h2>
-      <div class="tones" id="tones"></div>
-      <div class="foot">El tono ajusta la entrega de la voz (energía, calma, seriedad).</div>
-    </div>
-    <!-- Gio · asistente creativo (aditivo: solo escribe en #text) -->
-    <div class="card" id="gioCard" style="border-color:var(--acc)">
-      <h2 style="color:var(--acc)">✨ Gio · tu asistente creativo</h2>
-      <p style="margin:-2px 0 4px;font-size:15px">¿No sabes cómo hacer tu anuncio, ni cómo redactar el texto? <b>Gio te asiste.</b></p>
+
+    <!-- PASO 1 · Tu texto: Gio (héroe) + tu propio texto -->
+    <div class="card hero" id="gioCard">
+      <span class="badge-start">★ EMPIEZA AQUÍ</span>
+      <h2>✨ Gio · tu asistente creativo</h2>
+      <p style="margin:-2px 0 4px;font-size:16px">¿No sabes cómo hacer tu anuncio, ni cómo redactar el texto? <b>Gio te asiste.</b></p>
       <p class="foot" style="margin:0 0 14px">Dile qué quieres promover y Gio te escribe 3 anuncios listos para locutar. Escoge el que más te guste y pásalo a tu texto.</p>
 
       <div id="gioDnaToggle" style="cursor:pointer;color:var(--acc);font-weight:600;font-size:13px;margin-bottom:10px;user-select:none">⚙ Configura tu negocio — para anuncios más a la medida ▾</div>
@@ -145,18 +157,31 @@
 
       <label>¿Qué quieres promover?</label>
       <input id="gioAsk" maxlength="200" placeholder="Ej: Promoción de carne fresca este fin de semana">
-      <button id="gioGen" style="margin-top:4px">Pídele ideas a Gio</button>
+      <button id="gioGen" style="margin-top:4px">✨ Pídele ideas a Gio</button>
       <div class="msg" id="gioMsg"></div>
       <div id="gioIdeas" style="margin-top:14px"></div>
-    </div>
-    <div class="card">
-      <h2>3 · Escribe tu anuncio</h2>
+
+      <div class="orline">o escribe tu anuncio tú mismo</div>
       <textarea id="text" maxlength="3000" placeholder="Ejemplo: ¡Esta semana en tu tienda favorita, grandes ofertas en toda la mercancía! Ven hoy y aprovecha. Te esperamos."></textarea>
       <div class="counter" id="counter">0 caracteres · 1 anuncio</div>
       <div class="msg err" id="filterMsg"></div>
     </div>
+
+    <!-- PASO 2 · La voz -->
+    <div class="card">
+      <span class="stepnum">PASO 2</span>
+      <h2>Escoge la voz y el tono</h2>
+      <label>Locutor</label>
+      <div class="voices" id="voices"></div>
+      <label style="margin-top:16px">Tono</label>
+      <div class="tones" id="tones"></div>
+      <div class="foot">El tono ajusta la entrega de la voz (energía, calma, seriedad).</div>
+    </div>
+
+    <!-- PASO 3 · Música -->
     <div class="card" id="musicCard">
-      <h2>4 · Música de fondo (opcional)</h2>
+      <span class="stepnum">PASO 3</span>
+      <h2>Música de fondo (opcional)</h2>
       <div class="tones" id="musicModes">
         <div class="tone sel" data-mm="none">Sin música</div>
         <div class="tone" data-mm="bank">🎵 Del banco Sisan</div>
@@ -181,8 +206,8 @@
     </div>
     <div class="card">
       <div class="gen-row">
-        <button id="btnGen">Generar anuncio</button>
-        <span class="foot" id="genHint">Elige un jingle del banco Sisan (o sube el tuyo) en el paso 4 y se mezcla con la voz al generar.</span>
+        <button id="btnGen" class="genbtn">🎙 Generar mi anuncio</button>
+        <span class="foot" id="genHint">Si escogiste música en el Paso 3, se mezcla con la voz al generar.</span>
       </div>
       <div class="msg" id="genMsg"></div>
       <div class="result" id="result">
@@ -464,7 +489,7 @@ async function doGenerate(){
   }catch(e){
     show(m,"Error de conexión. Intenta de nuevo.","err");
   }finally{
-    btn.disabled=false; btn.textContent="Generar anuncio";
+    btn.disabled=false; btn.textContent="🎙 Generar mi anuncio";
     if(rr && !rr.classList.contains("hidden")) rr.disabled=false;
   }
 }
@@ -792,7 +817,7 @@ async function saveToAccount(btn){
     try{ ta.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){}
     try{ ta.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
     try{ ta.focus(); }catch(e){}
-    gmsg('Listo — tu opción está en el texto (paso 3). Ajusta lo que quieras y genera la voz.','ok');
+    gmsg('Listo — tu opción está abajo, en el recuadro de tu anuncio. Ajústala y sigue al Paso 2 (la voz).','ok');
   }
 })();
 </script>
