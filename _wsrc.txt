@@ -245,14 +245,14 @@ async function handleGioIdeas(req, env){
       headers:{ "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version":"2023-06-01", "Content-Type":"application/json" },
       body: JSON.stringify({ model:"claude-haiku-5-5", max_tokens:900, system:sys, messages:[{ role:"user", content:perfil }] })
     });
-    if(!res.ok) return json({ error:"Gio no pudo responder ahora" },502);
+    if(!res.ok) return json({ error:"Gio no pudo responder ahora", _status:res.status, _dbg:(await res.text()).slice(0,400) },502);
     const data = await res.json();
     out = ((data.content && data.content[0] && data.content[0].text) || "").trim();
-  }catch(e){ return json({ error:"Gio no disponible ahora" },502); }
+  }catch(e){ return json({ error:"Gio no disponible ahora", _dbg:''+e },502); }
   let ideas=[];
   try{ const m = out.match(/\{[\s\S]*\}/); const j = JSON.parse(m?m[0]:out); if(Array.isArray(j.ideas)) ideas = j.ideas.map(function(x){return String(x).trim();}).filter(Boolean); }catch(e){}
   if(!ideas.length){ ideas = out.split(/\n+/).map(function(s){return s.replace(/^[\d\.\-\)\s"]+/,'').trim();}).filter(function(s){return s.length>10;}).slice(0,3); }
-  if(!ideas.length) return json({ error:"Gio no pudo generar ideas, intenta de nuevo" },502);
+  if(!ideas.length) return json({ error:"Gio no pudo generar ideas, intenta de nuevo", _raw: out.slice(0,700) },502);
   return json({ ok:true, ideas: ideas.slice(0,3) });
 }
 
