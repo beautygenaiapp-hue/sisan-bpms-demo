@@ -118,6 +118,36 @@
       <div class="tones" id="tones"></div>
       <div class="foot">El tono ajusta la entrega de la voz (energía, calma, seriedad).</div>
     </div>
+    <!-- Gio · asistente creativo (aditivo: solo escribe en #text) -->
+    <div class="card" id="gioCard" style="border-color:var(--acc)">
+      <h2 style="color:var(--acc)">✨ Gio · tu asistente creativo</h2>
+      <p class="foot" style="margin:-6px 0 14px">¿No sabes qué escribir? Dile a Gio qué quieres promover y te propone 3 anuncios listos. Escoge el que más te guste y pásalo a tu texto.</p>
+
+      <div id="gioDnaToggle" style="cursor:pointer;color:var(--acc);font-weight:600;font-size:13px;margin-bottom:10px;user-select:none">⚙ Configura tu negocio — para anuncios más a la medida ▾</div>
+      <div id="gioDna" class="hidden" style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:16px">
+        <label>Nombre del negocio</label>
+        <input id="gioNombre" maxlength="60" placeholder="Ej: Supermercado La Economía">
+        <label>Tipo de negocio</label>
+        <input id="gioTipo" maxlength="60" placeholder="Ej: Supermercado de barrio">
+        <label>¿Qué vende o qué lo hace especial?</label>
+        <input id="gioVende" maxlength="160" placeholder="Ej: Carnes frescas, precios de familia, trato cercano">
+        <label>Tono de la marca</label>
+        <input id="gioTono" maxlength="60" placeholder="Ej: Cercano y de confianza">
+        <label>Ofertas o productos típicos</label>
+        <input id="gioOfertas" maxlength="160" placeholder="Ej: Especiales de fin de semana, café, pan del día">
+        <label>Algo que NO debe decir</label>
+        <input id="gioSiNo" maxlength="160" placeholder="Ej: No mencionar delivery (no tenemos)">
+        <button id="gioSave" class="ghost" style="margin-top:4px">Guardar mi negocio</button>
+        <span id="gioSaveMsg" style="font-size:13px;margin-left:10px"></span>
+        <div class="foot" style="margin-top:8px">Se guarda en tu cuenta. Gio lo usa para que cada anuncio suene a tu negocio.</div>
+      </div>
+
+      <label>¿Qué quieres promover?</label>
+      <input id="gioAsk" maxlength="200" placeholder="Ej: Promoción de carne fresca este fin de semana">
+      <button id="gioGen" style="margin-top:4px">Pídele ideas a Gio</button>
+      <div class="msg" id="gioMsg"></div>
+      <div id="gioIdeas" style="margin-top:14px"></div>
+    </div>
     <div class="card">
       <h2>3 · Escribe tu anuncio</h2>
       <textarea id="text" maxlength="3000" placeholder="Ejemplo: ¡Esta semana en tu tienda favorita, grandes ofertas en toda la mercancía! Ven hoy y aprovecha. Te esperamos."></textarea>
@@ -676,6 +706,94 @@ async function saveToAccount(btn){
     else { btn.textContent=old; btn.disabled=false; if(msg)msg.textContent=(d&&d.error)||'No se pudo guardar.'; }
   }catch(e){ btn.textContent=old; btn.disabled=false; if(msg)msg.textContent='Error al guardar.'; }
 }
+</script>
+<script>
+/* Gio · asistente creativo — 100% aditivo. Solo lee #text y dispara su evento input. */
+(function(){
+  var GAPI="https://bpms-voice.beautygenaiapp.workers.dev";
+  function tok(){ try{ return localStorage.getItem('bpms_tok')||''; }catch(e){ return ''; } }
+  function el(id){ return document.getElementById(id); }
+  function gv(id){ var e=el(id); return e?e.value.trim():''; }
+  function setv(id,v){ var e=el(id); if(e&&v) e.value=v; }
+  function gmsg(t,cls){ var m=el('gioMsg'); if(!m)return; m.textContent=t; m.className='msg show '+(cls||''); }
+  function gmsgHide(){ var m=el('gioMsg'); if(m) m.className='msg'; }
+
+  // DNA del negocio (colapsable, carga perezosa)
+  var dnaLoaded=false;
+  var tgl=el('gioDnaToggle'), dna=el('gioDna');
+  if(tgl) tgl.onclick=function(){
+    dna.classList.toggle('hidden');
+    var hidden=dna.classList.contains('hidden');
+    tgl.innerHTML='⚙ Configura tu negocio — para anuncios más a la medida '+(hidden?'▾':'▴');
+    if(!hidden && !dnaLoaded){ dnaLoaded=true; loadDna(); }
+  };
+  async function loadDna(){
+    var t=tok(); if(!t) return;
+    try{
+      var r=await fetch(GAPI+'/gio/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})});
+      var d=await r.json(); var b=(d&&d.brand)||null; if(!b) return;
+      setv('gioNombre',b.nombre); setv('gioTipo',b.tipo); setv('gioVende',b.vende);
+      setv('gioTono',b.tono); setv('gioOfertas',b.ofertas); setv('gioSiNo',b.siNo);
+    }catch(e){}
+  }
+  var saveBtn=el('gioSave');
+  if(saveBtn) saveBtn.onclick=async function(){
+    var t=tok(); var sm=el('gioSaveMsg');
+    function sms(x,c){ if(sm){ sm.textContent=x; sm.style.color='var(--'+c+')'; } }
+    if(!t){ sms('Entra a tu cuenta primero.','bad'); return; }
+    var brand={nombre:gv('gioNombre'),tipo:gv('gioTipo'),vende:gv('gioVende'),tono:gv('gioTono'),ofertas:gv('gioOfertas'),siNo:gv('gioSiNo')};
+    saveBtn.disabled=true; var o=saveBtn.textContent; saveBtn.textContent='Guardando…';
+    try{
+      var r=await fetch(GAPI+'/gio/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,brand:brand})});
+      var d=await r.json();
+      if(r.ok&&d.ok){ sms('✓ Guardado','ok'); dnaLoaded=true; } else { sms((d&&d.error)||'No se pudo guardar.','bad'); }
+    }catch(e){ sms('Error al guardar.','bad'); }
+    finally{ saveBtn.disabled=false; saveBtn.textContent=o; }
+  };
+
+  // Pedir ideas
+  var genBtn=el('gioGen');
+  if(genBtn) genBtn.onclick=async function(){
+    var t=tok();
+    if(!t){ gmsg('Entra a tu cuenta primero.','err'); return; }
+    var q=gv('gioAsk');
+    if(!q){ gmsg('Escríbele a Gio qué quieres promover.','err'); return; }
+    gmsgHide();
+    genBtn.disabled=true; var o=genBtn.textContent; genBtn.innerHTML='<span class="spin"></span>Gio está pensando…';
+    el('gioIdeas').innerHTML='';
+    try{
+      var r=await fetch(GAPI+'/gio/ideas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,request:q})});
+      var d=await r.json();
+      if(!r.ok||!d.ideas||!d.ideas.length){ gmsg((d&&d.error)||'Gio no pudo generar ideas, intenta de nuevo.','err'); return; }
+      renderIdeas(d.ideas);
+    }catch(e){ gmsg('Error de conexión. Intenta de nuevo.','err'); }
+    finally{ genBtn.disabled=false; genBtn.textContent=o; }
+  };
+  var askEl=el('gioAsk'); if(askEl) askEl.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); if(genBtn) genBtn.click(); } });
+
+  function renderIdeas(ideas){
+    var box=el('gioIdeas'); box.innerHTML='';
+    var head=document.createElement('div'); head.className='foot'; head.style.marginBottom='10px';
+    head.textContent='Gio te propone 3 opciones. Escoge una y pásala a tu texto. Donde veas [corchetes], pon tus datos (precio, fecha…) antes de generar la voz.';
+    box.appendChild(head);
+    ideas.forEach(function(txt){
+      var card=document.createElement('div');
+      card.style.cssText='background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:13px;margin-bottom:10px';
+      var p=document.createElement('div'); p.style.cssText='font-size:15px;line-height:1.55;margin-bottom:11px'; p.textContent=txt;
+      var btn=document.createElement('button'); btn.className='ghost'; btn.textContent='Usar esta opción';
+      btn.onclick=function(){ useIdea(txt); };
+      card.appendChild(p); card.appendChild(btn); box.appendChild(card);
+    });
+  }
+  function useIdea(txt){
+    var ta=el('text'); if(!ta) return;
+    ta.value=txt;
+    try{ ta.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){}
+    try{ ta.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
+    try{ ta.focus(); }catch(e){}
+    gmsg('Listo — tu opción está en el texto (paso 3). Ajusta lo que quieras y genera la voz.','ok');
+  }
+})();
 </script>
 </body>
 </html>
