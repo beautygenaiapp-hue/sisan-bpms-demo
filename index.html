@@ -378,7 +378,7 @@
     </div>
     <div class="two">
       <div class="card"><h3>Tus referidos</h3><p class="sub">Cada cliente activo paga tu comisión cada mes.</p><div style="overflow-x:auto"><table><thead><tr><th>Negocio</th><th>Desde</th><th>Estado</th><th style="text-align:right">$/mes</th></tr></thead><tbody id="affRows"></tbody></table></div></div>
-      <div class="card"><h3>Tu link de referido</h3><p class="sub">Quien se registre por aquí queda ligado a ti.</p><div class="refbox"><code id="affLink">bpms.sisanpr.com/r/CARLOS-PR</code><button class="btn primary sm" id="copyAff">Copiar</button></div><div class="split" style="align-items:flex-end;margin-top:16px"><div><div style="font-size:26px;font-weight:700;font-family:Barlow Semi Condensed">$112.00</div><div class="note">disponible · Stripe Connect</div></div><button class="btn primary sm">Solicitar pago</button></div></div>
+      <div class="card"><h3>Tu link de referido</h3><p class="sub">Quien se registre por aquí queda ligado a ti.</p><div class="refbox"><code id="affLink">bpms.sisanpr.com/r/CARLOS-PR</code><button class="btn primary sm" id="copyAff">Copiar</button></div><div class="split" style="align-items:flex-end;margin-top:16px"><div><div style="font-size:26px;font-weight:700;font-family:Barlow Semi Condensed">$112.00</div><div class="note">disponible · Stripe Connect</div></div><button class="btn primary sm" id="affRequestPay">Solicitar pago</button></div><div class="note" id="affPayMsg" style="margin-top:10px;display:none"></div></div>
     </div>
   </section>
 
@@ -392,7 +392,7 @@
       <div class="kpi"><div class="l">Tu margen</div><div class="v tnum" style="color:var(--ok)">$464<small>.69</small></div></div>
     </div>
     <div class="two">
-      <div class="card"><h3>Tus clientes</h3><p class="sub">Los manejas tú; la relación es tuya.</p><div class="split" style="margin-bottom:12px"><span class="note">31 cuentas</span><button class="btn primary sm">+ Añadir cliente</button></div><div style="overflow-x:auto"><table><thead><tr><th>Cliente</th><th>Plan</th><th>Estado</th><th style="text-align:right">Margen</th></tr></thead><tbody id="resRows"></tbody></table></div></div>
+      <div class="card"><h3>Tus clientes</h3><p class="sub">Los manejas tú; la relación es tuya.</p><div class="split" style="margin-bottom:12px"><span class="note">31 cuentas</span><button class="btn primary sm" id="resAddClient">+ Añadir cliente</button></div><div class="note" id="resAddMsg" style="margin-top:10px;display:none"></div><div style="overflow-x:auto"><table><thead><tr><th>Cliente</th><th>Plan</th><th>Estado</th><th style="text-align:right">Margen</th></tr></thead><tbody id="resRows"></tbody></table></div></div>
       <div class="card"><h3>Economía por cliente</h3><p class="sub">Configurable.</p><div class="split"><span class="note">Costo mayorista</span><b class="tnum">$25.00</b></div><div class="split" style="margin-top:6px"><span class="note">Precio de venta</span><b class="tnum">$39.99</b></div><div class="split" style="margin-top:6px"><span class="note">Tu margen</span><b class="tnum" style="color:var(--ok)">$14.99</b></div><div class="margin-bar" style="margin-top:12px"><i style="width:62.5%;background:var(--line-2)"></i><i style="width:37.5%;background:var(--ok)"></i></div><div class="item" style="margin-top:14px"><span>🏷</span><span class="g"><b>White-label: Agencia Caribe Media</b><span>musica.caribemedia.com</span></span><span class="tag ok">Activo</span></div></div>
     </div>
   </section>
@@ -418,6 +418,7 @@
   var adGap=3; try{ var _g=parseInt(localStorage.getItem('bpms_adgap')||'3',10); if(_g>=1&&_g<=6) adGap=_g; }catch(e){}  // canciones entre anuncios
   var playToken=0;
   var nowTitle='';   // título real de lo que suena ahora (sobrevive a reconstrucciones de la cola)
+  var lastLibId=null, lastLibTitle='';   // para no repetir la misma canción seguida
   var libBuf=[], _fillingBuf=false;   // buffer de próximas canciones (para mostrar títulos reales en la cola)
   function normSong(d){ return (d&&d.id)?{id:d.id, t:d.t||'Librería Sisan', lib:true}:null; }
   var _bufRetry=0;
@@ -536,7 +537,7 @@
     var dd=DAYORDER.filter(function(k){return s.days&&s.days[k];}); if(dd.length<7) p.push(dd.map(function(k){return DAYL[k];}).join(''));
     if(s.from&&s.to) p.push('🕒 '+s.from+'–'+s.to); else if(s.from) p.push('🕒 desde '+s.from); else if(s.to) p.push('🕒 hasta '+s.to);
     return p.length?p.join(' · '):'Suena siempre'; }
-  function badge(item,kind){ var s=effSch(item,kind),st=schState(s),cls=st===true?'ok':(st==='pre'?'warn':'off'); return '<span class="chip '+cls+'">'+schLabel(st)+'</span> <span class="schsum">'+schSummary(s)+'</span>'; }
+  function badge(item,kind){ if(item && item.on===false){ return '<span class="chip off">Apagado</span> <span class="schsum">No suena hasta que lo enciendas</span>'; } var s=effSch(item,kind),st=schState(s),cls=st===true?'ok':(st==='pre'?'warn':'off'); return '<span class="chip '+cls+'">'+schLabel(st)+'</span> <span class="schsum">'+schSummary(s)+'</span>'; }
   function attachSched(box,obj,isAd,onChange){ if(!obj.sch)obj.sch=newSch(); var s=obj.sch;
     box.innerHTML='<div class="sched"><div class="sgrid">'+
       '<div><label class="fl">Fecha inicio</label><input type="date" data-k="start" value="'+s.start+'"></div>'+
@@ -616,11 +617,14 @@
     if(it.kind==='song'){
       if(it.lib){
         stopBed(); var tok=++playToken;
-        function playLib(d){ it.name=d.t||'Canción'; it.id=d.id; it.by='Librería Sisan'; nowTitle=it.name; showDeck(it); renderRows();
+        function playLib(d){ it.name=d.t||'Canción'; it.id=d.id; it.by='Librería Sisan'; nowTitle=it.name; lastLibId=d.id; lastLibTitle=d.t||''; showDeck(it); renderRows();
           cur.isAudio=true; cur.el=musicEl; musicEl.volume=vol; musicEl.onended=advance; musicEl.onerror=function(){ if(tok===playToken)advance(); }; musicEl.onplaying=null;
           if(OC.isOnline()){ musicEl.src=API+'/audio/'+encodeURIComponent(d.id); musicEl.play().catch(function(){}); OC.note(d.id,d.t); }
           else { OC.songSrc(d.id,function(url){ if(tok!==playToken)return; if(url){ musicEl.src=url; musicEl.play().catch(function(){}); } else { advance(); } }); } }
-        var pre=libBuf.shift(); fillLibBuf();
+        var pre=libBuf.shift();
+        // No repetir la misma canción (ni el mismo título) dos veces seguidas si hay otra en el buffer.
+        if(pre && (pre.id===lastLibId || (lastLibTitle && pre.t===lastLibTitle)) && libBuf.length){ var _alt=libBuf.shift(); libBuf.push(pre); pre=_alt; }
+        fillLibBuf();
         if(pre&&pre.id){ cur.isAudio=true; cur.el=musicEl; playLib(pre); }   // síncrono: conserva el gesto del play -> sí suena
         else if(!OC.isOnline()){ var rr=OC.nextReserve(); if(rr&&rr.id){ cur.isAudio=true; cur.el=musicEl; playLib(rr); } else { cur.total=DEMO_SONG; $('#title').textContent='Sin conexión'; $('#sub').textContent='Esperando que regrese el internet…'; OC.showOffline(); } }
         else { cur.total=DEMO_SONG; $('#title').textContent='Librería Sisan'; $('#sub').textContent='Buscando la próxima canción…';
@@ -645,7 +649,9 @@
   function advance(){ if(!playing)return; var n=Date.now(); if(n-lastAdv<350)return; lastAdv=n; qi++; if(qi>=queue.length){ buildQueue(); qi=0; } playItem(); }
 
   var raf=null;
-  function loop(){ if(!playing){raf=null;return;} var e=elapsed();
+  function loop(){ if(!playing){raf=null;return;}
+    if(sched.respect && !within()){ pausePlay(); $('#onair').innerHTML='<span class="lamp"></span> CERRADO'; $('#title').textContent='Fuera de horario'; $('#sub').textContent='La emisora cerró según tu programación ('+sched.open+'–'+sched.close+').'; return; }
+    var e=elapsed();
     $('#tcur').textContent=fmt(e);
     if(cur.isAudio){
       var td=total();   // 0 hasta que la duración real sea confiable (no mostramos cifras provisionales)
@@ -663,6 +669,14 @@
   }
 
   function startPlay(){ if(!queue.length)buildQueue(); if(!queue.length){ renderRows(); $('#deck').classList.remove('playing'); $('#title').textContent='Preparando la rotación…'; $('#sub').textContent='Un momento'; return; }
+    // Horario general: con "Respetar horario" activado y fuera de horas, la emisora está en silencio.
+    if(sched.respect && !within()){ $('#deck').classList.remove('playing'); $('#play').textContent='▶'; $('#onair').classList.remove('on'); $('#onair').innerHTML='<span class="lamp"></span> CERRADO'; $('#title').textContent='Fuera de horario'; $('#sub').textContent='La emisora está en silencio según tu programación ('+sched.open+'–'+sched.close+'). Apaga “Respetar horario” para sonar ahora.'; return; }
+    // Reanudar: si hay una pista de audio pausada a mitad, continúa en el MISMO punto (no salta a otra canción).
+    if(cur.isAudio && cur.el && (cur.el.currentSrc||cur.el.src) && !cur.el.ended){
+      playing=true; $('#deck').classList.add('playing'); $('#play').textContent='⏸'; $('#onair').classList.add('on'); $('#onair').innerHTML='<span class="lamp"></span> AL AIRE';
+      try{ cur.el.play().catch(function(){}); }catch(e){}
+      if(!raf)raf=requestAnimationFrame(loop); renderRows(); return;
+    }
     // Desbloquea el audio dentro del gesto del clic (política de autoplay del navegador)
     try{ musicEl.play().then(function(){ if(!cur.isAudio){ musicEl.pause(); } }).catch(function(){}); }catch(e){}
     playing=true; $('#deck').classList.add('playing'); $('#play').textContent='⏸'; $('#onair').classList.add('on'); $('#onair').innerHTML='<span class="lamp"></span> AL AIRE'; if(qi<0)qi=0; playItem(); if(!raf)raf=requestAnimationFrame(loop); }
@@ -680,9 +694,18 @@
   function acctTok(){ try{ return localStorage.getItem('bpms_tok')||''; }catch(e){ return ''; } }
   function saveMusicMix(){ var t=acctTok(); if(!t)return; try{ fetch(API+'/music/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,mix:libMix})}); }catch(e){} }
   function applyLibMix(){ var g=(libMix==='variada')?'variada':libMix.split(':')[0]; $$('#amb button').forEach(function(x){ x.setAttribute('aria-pressed', x.dataset.g===g?'true':'false'); }); }
-  var _adSaving=0;
-  function saveAdSchedule(a){ if(!a||!a.acct)return; var t=acctTok(); if(!t)return; _adSaving++; try{ fetch(API+'/ad/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,id:a.id,schedule:a.sch||null})}).then(function(){},function(){}).then(function(){ _adSaving=Math.max(0,_adSaving-1); }); }catch(e){ _adSaving=Math.max(0,_adSaving-1); } }
-  function saveAdOn(a){ if(!a||!a.acct)return; var t=acctTok(); if(!t)return; _adSaving++; try{ fetch(API+'/ad/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,id:a.id,on:(a.on!==false)})}).then(function(){},function(){}).then(function(){ _adSaving=Math.max(0,_adSaving-1); }); }catch(e){ _adSaving=Math.max(0,_adSaving-1); } }
+  // Los guardados de anuncios van EN FILA (uno tras otro), nunca dos a la vez.
+  // El servidor guarda toda la lista de anuncios junta, así que dos guardados simultáneos
+  // se pisaban (uno perdía su cambio). Serializándolos se elimina esa carrera.
+  var _adSaving=0, _adSaveQ=Promise.resolve();
+  function _queueAdSave(body){ var t=acctTok(); if(!t)return; _adSaving++;
+    _adSaveQ = _adSaveQ.then(function(){
+      return fetch(API+'/ad/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({token:t},body))}).then(function(){},function(){});
+    }).then(function(){ _adSaving=Math.max(0,_adSaving-1); }, function(){ _adSaving=Math.max(0,_adSaving-1); });
+    return _adSaveQ;
+  }
+  function saveAdSchedule(a){ if(!a||!a.acct)return; _queueAdSave({id:a.id,schedule:a.sch||null}); }
+  function saveAdOn(a){ if(!a||!a.acct)return; _queueAdSave({id:a.id,on:(a.on!==false)}); }
   async function loadAccount(){
     var t=acctTok(); if(!t) return;
     try{ var meR=await fetch(API+'/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var me=await meR.json(); if(me&&me.ok&&me.name){ var h=document.querySelector('.acct h2'); if(h)h.textContent=me.name; } }catch(e){}
@@ -862,21 +885,12 @@
   [['Panadería La Flor','Ago 2026','ok',8],['Farmacia Delgado','Sep 2026','ok',8],['Boutique Marisol','Sep 2026','ok',8],['Ferretería El Clavo','Oct 2026','ok',8],['Café Tres Palmas','Oct 2026','ok',8],['Barbería Nítido','Oct 2026','off',0],['Salón Glamour','Nov 2026','ok',8],['Mini Market 24','Nov 2026','ok',8]].forEach(function(r){ var tr=document.createElement('tr'); tr.innerHTML='<td>'+r[0]+'</td><td class="note">'+r[1]+'</td><td><span class="tag '+(r[2]==='ok'?'ok">Activo':'off">Pausado')+'</span></td><td style="text-align:right" class="tnum">$'+r[3].toFixed(2)+'</td>'; $('#affRows').appendChild(tr); });
   [['Supermercado Ejemplo','$39.99','ok',14.99],['Restaurante El Yunque','$39.99','ok',14.99],['Gimnasio Fuerte','$34.99','ok',9.99],['Spa Serenidad','$39.99','ok',14.99],['Tienda Surf PR','$39.99','off',0],['Panadería Borinquen','$44.99','ok',19.99]].forEach(function(r){ var tr=document.createElement('tr'); tr.innerHTML='<td>'+r[0]+'</td><td class="tnum">'+r[1]+'</td><td><span class="tag '+(r[2]==='ok'?'ok">Activo':'off">Pausado')+'</span></td><td style="text-align:right;color:'+(r[3]?'var(--ok)':'var(--ink-3)')+'" class="tnum">$'+r[3].toFixed(2)+'</td>'; $('#resRows').appendChild(tr); });
   $('#copyAff').addEventListener('click',function(){ try{navigator.clipboard.writeText($('#affLink').textContent).then(function(){var o=$('#copyAff').textContent;$('#copyAff').textContent='✓';setTimeout(function(){$('#copyAff').textContent=o;},1200);}).catch(function(){});}catch(e){} });
+  (function(){ var b=$('#resAddClient'), m=$('#resAddMsg'); if(b&&m) b.addEventListener('click',function(){ m.style.display='block'; m.textContent='Este panel es un ejemplo de cómo se vería tu cuenta de revendedor. Alta de clientes reales: disponible al activar tu plan de revendedor — escríbenos y lo habilitamos.'; }); })();
+  (function(){ var b=$('#affRequestPay'), m=$('#affPayMsg'); if(b&&m) b.addEventListener('click',function(){ m.style.display='block'; m.textContent='Los pagos de comisión se procesan por Stripe Connect. Este panel es un ejemplo; el retiro real se habilita cuando conectas tu cuenta de Stripe.'; }); })();
 
   /* ===== CONTENIDO PRECARGADO (demostración para socios) ===== */
-  (function(){
-    function daysAll(){ return {mon:1,tue:1,wed:1,thu:1,fri:1,sat:1,sun:1}; }
-    function adSch(ev){ return {start:'',end:'',from:'',to:'',days:daysAll(),every:ev}; }
-    // Anuncios de demostración con VOZ BORICUA REAL (audio pregrabado, servido desde el repertorio Sisan).
-    var ADS=[
-      ['a1','Supermercados Econo — Ofertas','/ad/audio/demoaudit9k7xgen6909/952fffea-1f35-4139-977f-c1491eee2545',adSch(3)],
-      ['a2','Ofertas de la semana','/ad/audio/demoaudit9k7xgen6909/9d1d09bb-c1e1-4a5f-b139-32dd97979c70',adSch(3)],
-      ['a3','Gracias por tu compra','/ad/audio/demoaudit9k7xgen6909/1a5c6651-e34a-49bd-99c7-6393d535e0ba',adSch(4)]
-    ];
-    ADS.forEach(function(a){ ads.push({id:nid(),type:'audio',name:a[1],url:API+a[2],on:true,sch:a[3]}); });
-    // grupo de ejemplo: anuncio de temporada programado para Navidad (todos a la vez)
-    groups.push({id:nid(),name:'Especiales de Navidad',kind:'ad',members:[ads[2].id],mode:'shared',sch:{start:'2026-12-01',end:'2026-12-24',from:'',to:'',days:daysAll(),every:2}});
-  })();
+  /* Sin anuncios demo locales: los anuncios reales llegan del servidor (loadAccount),
+     así se pueden programar, apagar y borrar y todo PERSISTE de verdad. */
   wireBulk('music'); wireBulk('ad'); renderUploads(); renderAds(); renderSch(); renderGroups(); applyAdGapUI(); setSource('lib'); prefetchLib(); loadAccount();
   // ===== Crear anuncio sin salir de la emisora (la música nunca para, solo baja) =====
   var volBeforeDuck=null;

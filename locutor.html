@@ -462,7 +462,11 @@ document.getElementById("logout").onclick=(e)=>{ e.preventDefault(); try{localSt
 
 try{ var _sv=localStorage.getItem('bpms_voice'); if(_sv && VOICES.some(function(v){return v.id===_sv;})) voiceId=_sv; }catch(e){}
 try{ var _st=localStorage.getItem('bpms_tone'); if(_st && TONES[_st]) toneKey=_st; }catch(e){}
-try{ var _sd=localStorage.getItem('bpms_draft'); if(_sd && textEl && !textEl.value){ textEl.value=_sd; textEl.dispatchEvent(new Event('input')); } }catch(e){}
+function restoreDraft(){ try{ var _sd=localStorage.getItem('bpms_draft'); if(_sd && textEl && !textEl.value){ textEl.value=_sd; updateCounter(); } }catch(e){} }
+restoreDraft();
+// Refuerzo: re-aplica el borrador si el navegador restauró la página en blanco (bfcache / timing).
+window.addEventListener('pageshow', restoreDraft);
+window.addEventListener('load', restoreDraft);
 renderVoices(); renderTones();
 
 // --- Música de fondo (mezcla en el navegador; no sube nada al servidor) ---
