@@ -177,6 +177,22 @@
   .brand .logoplate img{height:26px;display:block}
   .brand .bpms{font-weight:700;font-size:15px} .brand .bpms em{font-style:normal;color:var(--accent)}
   .brand .seal{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;letter-spacing:.05em;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:2px 9px;margin-left:2px;white-space:nowrap;line-height:1.4;opacity:.92}
+  .steps{margin-top:16px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+  .steps-h{font-weight:700;font-size:14px;color:var(--ink);margin-bottom:12px}
+  .steplist{list-style:none;margin:0;padding:0;display:flex;gap:10px;flex-wrap:wrap}
+  .steplist li{flex:1 1 150px;min-width:140px;display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--ink-2)}
+  .steplist .n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700;font-size:13px;font-family:"Barlow Semi Condensed"}
+  .steplist b{color:var(--ink)}
+  .steps-done{margin-top:12px;font-weight:700;color:var(--accent);font-size:13.5px}
+  .bighl{margin-top:18px;padding:22px 20px;border:1.5px solid var(--accent);border-radius:16px;background:var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.18)}
+  .bighl .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--accent-ink);background:var(--accent);border-radius:999px;padding:4px 11px;margin-bottom:11px}
+  .bighl h2{font-size:clamp(20px,3.2vw,27px);line-height:1.14;margin:0 0 8px;color:var(--ink);font-family:"Barlow Semi Condensed"}
+  .bighl > p{margin:0 0 16px;color:var(--ink-2);font-size:14.5px;line-height:1.55;max-width:70ch}
+  .pillars{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  .pillar{flex:1 1 200px;min-width:180px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .pillar .pi{font-size:22px;display:block;margin-bottom:6px}
+  .pillar b{display:block;color:var(--ink);font-size:14px;margin-bottom:3px}
+  .pillar small{display:block;color:var(--ink-3);font-size:12.5px;line-height:1.5}
   .welcome{display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:center;text-align:center;background:linear-gradient(180deg,#ffffff,#eef1f5);border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin-top:16px}
   .welcome .wlogo{height:54px;display:block}
   .welcome p{margin:0;color:#242a33;font-size:14px;font-weight:600;max-width:46ch}
@@ -220,6 +236,26 @@
         <button class="btn primary" onclick="document.getElementById('deck').scrollIntoView({behavior:'smooth'})">Registrarme · $39.99/mes</button>
         <span class="trybadge">▼ Dale play y mira la consola en vivo</span>
       </div>
+    </div>
+
+    <div class="bighl">
+      <span class="tag">LA MANERA FÁCIL DE TENER TU EMISORA</span>
+      <h2>Tu propia emisora, sin complicarte.</h2>
+      <p>Crea tus audios con <b>locutores profesionales</b> y deja que el sistema <b>BPMS</b> haga el efecto de una emisora real: <b>alterna tu música y tus anuncios solo</b>, sin que tengas que estar pendiente.</p>
+      <div class="pillars">
+        <div class="pillar"><span class="pi">📻</span><b>Tu emisora en minutos</b><small>Sin equipo ni instalaciones. Todo desde un enlace.</small></div>
+        <div class="pillar"><span class="pi">🎙️</span><b>Locutores profesionales</b><small>Crea anuncios con voz profesional y mézclalos con música de fondo.</small></div>
+        <div class="pillar"><span class="pi">🔁</span><b>Sistema BPMS</b><small>Alterna tu música y tus anuncios automáticamente, como una emisora de verdad.</small></div>
+      </div>
+      <div class="steps-h">Así de fácil — en 5 pasos</div>
+      <ol class="steplist">
+        <li><span class="n">1</span><span>Abre la página</span></li>
+        <li><span class="n">2</span><span>Regístrate</span></li>
+        <li><span class="n">3</span><span>Crea tu anuncio</span></li>
+        <li><span class="n">4</span><span>Elige tu música</span></li>
+        <li><span class="n">5</span><span>Conecta tu PC al sistema de sonido de la tienda <b>(conexión simple)</b></span></li>
+      </ol>
+      <div class="steps-done">✓ ¡Y listo! Tu negocio al aire.</div>
     </div>
 
     <div class="acct">
