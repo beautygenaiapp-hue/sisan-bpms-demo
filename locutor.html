@@ -426,7 +426,7 @@ async function doGenerate(){
       if(regLeft>0){ rr.classList.remove("hidden"); note.textContent="Te quedan "+regLeft+" toma"+(regLeft===1?"":"s")+" gratis de este texto. Si no te gusta, pide otra."; }
       else { rr.classList.add("hidden"); note.textContent="Sin tomas gratis extra de este texto. Cambia algo del texto para empezar de nuevo."; }
     }
-    let okMsg = charged>0 ? ("¡Anuncio generado! Se descontó "+charged+" anuncio"+(charged===1?"":"s")+". Escúchalo — si no te convence, dale “Otra toma”.") : "¡Otra toma lista, gratis! Escoge la que más te guste.";
+    let okMsg = charged>0 ? ("¡Anuncio generado! Se descontó "+charged+" anuncio"+(charged===1?"":"s")+". Escúchalo — si no te convence, dale “Otra toma”. Cuando te guste, dale 💾 Guardar en mi cuenta para que aparezca en tu emisora.") : "¡Otra toma lista, gratis! Escoge la que más te guste y dale 💾 Guardar en mi cuenta.";
     okMsg += musicNote;
     show(m, okMsg, "ok");
     document.getElementById("player").play().catch(()=>{});

@@ -432,10 +432,11 @@
   }
   function prefetchLib(){ fillLibBuf(); }   // compatibilidad con llamadas existentes
   var uploaded=[], ads=[];           // uploaded:{name,url,on}  ads:{type,name?,url?,text?,on}
-  var musicEl=new Audio(), adEl=new Audio(); try{musicEl.setAttribute('playsinline','');adEl.setAttribute('playsinline','');musicEl.preload='auto';}catch(e){}
-  function _tu(el){ if(!playing||!cur.isAudio||cur.el!==el)return; try{ var e=el.currentTime||0, t=el.duration||0; $('#tcur').textContent=fmt(e); if(t&&isFinite(t)&&el.readyState>=1){ $('#ttot').textContent=fmt(t); $('#pfill').style.width=Math.min(100,e/t*100)+'%'; $('#cue').innerHTML='Próximo en <b>'+fmt(Math.max(0,t-e))+'</b>'; } }catch(_){} }
+  var musicEl=new Audio(), adEl=new Audio(), previewEl=new Audio(); try{musicEl.setAttribute('playsinline','');adEl.setAttribute('playsinline','');previewEl.setAttribute('playsinline','');musicEl.preload='auto';}catch(e){}
+  var _previewingId=null;
+  function _tu(el){ if(!playing||!cur.isAudio||cur.el!==el)return; try{ var e=el.currentTime||0, t=el.duration||0; $('#tcur').textContent=fmt(e); if(t&&isFinite(t)&&el.readyState>=3){ $('#ttot').textContent=fmt(t); $('#pfill').style.width=Math.min(100,e/t*100)+'%'; $('#cue').innerHTML='Próximo en <b>'+fmt(Math.max(0,t-e))+'</b>'; } else { $('#ttot').textContent='—'; $('#pfill').style.width='0%'; $('#cue').innerHTML='Próximo en <b>—</b>'; } }catch(_){} }
   musicEl.addEventListener('timeupdate',function(){_tu(musicEl);}); adEl.addEventListener('timeupdate',function(){_tu(adEl);});
-  function stopAllAudio(){ try{musicEl.pause();}catch(e){} try{adEl.pause();}catch(e){} try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){} }
+  function stopAllAudio(){ try{musicEl.pause();}catch(e){} try{adEl.pause();}catch(e){} try{if(previewEl){previewEl.pause();}}catch(e){} _previewingId=null; try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){} }
   var queue=[], qi=-1;
   var DEMO_SONG=15, DEMO_AD=7;
   var cur={kind:'song', total:0, isAudio:false, el:null, acc:0, startAt:0}; // acc=elapsed acumulado (demo), startAt=marca de tiempo
@@ -554,7 +555,7 @@
   function refreshBulk(kind){ var isAd=kind==='ad'; var items=isAd?ads:uploaded; var bar=$(isAd?'#bulkAd':'#bulkMus'); if(bar)bar.hidden=items.length<1; var n=selIds(kind).length; var c=$(isAd?'#adCnt':'#musCnt'); if(c)c.textContent=n+(isAd?(' seleccionado'+(n===1?'':'s')):(' seleccionada'+(n===1?'':'s'))); var btn=$(isAd?'#adSchedBtn':'#musSchedBtn'); if(btn)btn.disabled=n<1; }
   function wireBulk(kind){ var isAd=kind==='ad'; var selAll=$(isAd?'#adSelAll':'#musSelAll'); var btn=$(isAd?'#adSchedBtn':'#musSchedBtn'); var edBox=$(isAd?'#adBulkEdit':'#musBulkEdit'); var reRender=isAd?function(){renderAds();}:function(){renderUploads();};
     if(selAll) selAll.onclick=function(){ var all=isAd?ads:uploaded; var anyOff=all.some(function(it){return !sel[kind][it.id];}); all.forEach(function(it){ sel[kind][it.id]=anyOff; }); reRender(); };
-    if(btn) btn.onclick=function(){ if(edBox && !edBox.hidden){ edBox.hidden=true; return; } var tmp={sch:newSch()}; edBox.innerHTML='<label class="fl" style="margin-bottom:6px">Fecha / días / hora para los seleccionados</label>'; var holder=document.createElement('div'); edBox.appendChild(holder); attachSched(holder,tmp,isAd,null); var apply=document.createElement('button'); apply.type='button'; apply.className='btn primary sm'; apply.style.marginTop='10px'; apply.textContent='✓ Aplicar a '+selIds(kind).length+' seleccionado(s)'; apply.onclick=function(){ var items=isAd?ads:uploaded; items.forEach(function(it){ if(sel[kind][it.id]) it.sch = tmp.sch?JSON.parse(JSON.stringify(tmp.sch)):null; }); edBox.hidden=true; sel[kind]={}; reRender(); buildQueue(); }; edBox.appendChild(apply); edBox.hidden=false; }; }
+    if(btn) btn.onclick=function(){ if(edBox && !edBox.hidden){ edBox.hidden=true; return; } var tmp={sch:newSch()}; edBox.innerHTML='<label class="fl" style="margin-bottom:6px">Fecha / días / hora para los seleccionados</label>'; var holder=document.createElement('div'); edBox.appendChild(holder); attachSched(holder,tmp,isAd,null); var apply=document.createElement('button'); apply.type='button'; apply.className='btn primary sm'; apply.style.marginTop='10px'; apply.textContent='✓ Aplicar a '+selIds(kind).length+' seleccionado(s)'; apply.onclick=function(){ var items=isAd?ads:uploaded; items.forEach(function(it){ if(sel[kind][it.id]){ it.sch = tmp.sch?JSON.parse(JSON.stringify(tmp.sch)):null; if(isAd) saveAdSchedule(it); } }); edBox.hidden=true; sel[kind]={}; reRender(); buildQueue(); }; edBox.appendChild(apply); edBox.hidden=false; }; }
 
   function onTracks(){ return uploaded.filter(function(u){return u.on!==false;}); }
   function songsPool(){ if(source==='mine'){ return onTracks().filter(function(u){return activeNow(u,'music');}).map(function(u){return {kind:'song',name:(u.name||'').replace(/\.[^.]+$/,''),by:'Tu música',url:u.url,__item:u};}); } var slots=[]; for(var i=0;i<12;i++){ slots.push({kind:'song',lib:true,name:'Librería Sisan',by:'Librería Sisan'}); } return slots; }
@@ -592,7 +593,7 @@
   }
 
   function elapsed(){ if(cur.isAudio&&cur.el){ return cur.el.currentTime||0; } return cur.acc + (playing?(Date.now()-cur.startAt)/1000:0); }
-  function total(){ if(cur.isAudio&&cur.el){ var dd=cur.el.duration; return (isFinite(dd)&&dd>0&&cur.el.readyState>=1)?dd:0; } return cur.total; }
+  function total(){ if(cur.isAudio&&cur.el){ var dd=cur.el.duration; return (isFinite(dd)&&dd>0&&cur.el.readyState>=3)?dd:0; } return cur.total; }
 
   function showDeck(it){
     var isAd=it.kind==='ad';
@@ -644,12 +645,20 @@
   function advance(){ if(!playing)return; var n=Date.now(); if(n-lastAdv<350)return; lastAdv=n; qi++; if(qi>=queue.length){ buildQueue(); qi=0; } playItem(); }
 
   var raf=null;
-  function loop(){ if(!playing){raf=null;return;} var e=elapsed(), t=total()||(cur.kind==='ad'?DEMO_AD:DEMO_SONG);
-    $('#pfill').style.width=Math.min(100,(t?e/t:0)*100)+'%';
-    $('#tcur').textContent=fmt(e); $('#ttot').textContent=t?fmt(t):'0:00';
-    var rem=Math.max(0,t-e); $('#cue').innerHTML='Próximo en <b>'+fmt(rem)+'</b>';
+  function loop(){ if(!playing){raf=null;return;} var e=elapsed();
+    $('#tcur').textContent=fmt(e);
+    if(cur.isAudio){
+      var td=total();   // 0 hasta que la duración real sea confiable (no mostramos cifras provisionales)
+      if(td>0){ $('#ttot').textContent=fmt(td); $('#pfill').style.width=Math.min(100,e/td*100)+'%'; $('#cue').innerHTML='Próximo en <b>'+fmt(Math.max(0,td-e))+'</b>'; }
+      else { $('#ttot').textContent='—'; $('#pfill').style.width='0%'; $('#cue').innerHTML='Próximo en <b>—</b>'; }
+    } else {
+      var t=total()||(cur.kind==='ad'?DEMO_AD:DEMO_SONG);
+      $('#pfill').style.width=Math.min(100,(t?e/t:0)*100)+'%';
+      $('#ttot').textContent=t?fmt(t):'0:00';
+      $('#cue').innerHTML='Próximo en <b>'+fmt(Math.max(0,t-e))+'</b>';
+      if(e>=t){ advance(); }
+    }
     var tg=$('#rowtag'); if(tg)tg.textContent='AL AIRE';
-    if(!cur.isAudio && e>=t){ advance(); }
     raf=requestAnimationFrame(loop);
   }
 
@@ -671,7 +680,9 @@
   function acctTok(){ try{ return localStorage.getItem('bpms_tok')||''; }catch(e){ return ''; } }
   function saveMusicMix(){ var t=acctTok(); if(!t)return; try{ fetch(API+'/music/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,mix:libMix})}); }catch(e){} }
   function applyLibMix(){ var g=(libMix==='variada')?'variada':libMix.split(':')[0]; $$('#amb button').forEach(function(x){ x.setAttribute('aria-pressed', x.dataset.g===g?'true':'false'); }); }
-  function saveAdSchedule(a){ if(!a||!a.acct)return; var t=acctTok(); if(!t)return; try{ fetch(API+'/ad/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,id:a.id,schedule:a.sch||null})}).catch(function(){}); }catch(e){} }
+  var _adSaving=0;
+  function saveAdSchedule(a){ if(!a||!a.acct)return; var t=acctTok(); if(!t)return; _adSaving++; try{ fetch(API+'/ad/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,id:a.id,schedule:a.sch||null})}).then(function(){},function(){}).then(function(){ _adSaving=Math.max(0,_adSaving-1); }); }catch(e){ _adSaving=Math.max(0,_adSaving-1); } }
+  function saveAdOn(a){ if(!a||!a.acct)return; var t=acctTok(); if(!t)return; _adSaving++; try{ fetch(API+'/ad/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,id:a.id,on:(a.on!==false)})}).then(function(){},function(){}).then(function(){ _adSaving=Math.max(0,_adSaving-1); }); }catch(e){ _adSaving=Math.max(0,_adSaving-1); } }
   async function loadAccount(){
     var t=acctTok(); if(!t) return;
     try{ var meR=await fetch(API+'/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var me=await meR.json(); if(me&&me.ok&&me.name){ var h=document.querySelector('.acct h2'); if(h)h.textContent=me.name; } }catch(e){}
@@ -685,16 +696,21 @@
       var r=await fetch(API+'/ad/list',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})});
       var d=await r.json();
       if(d&&d.ok&&Array.isArray(d.ads)){
-        var prevOn={}; ads.forEach(function(x){ if(x&&x.id!=null) prevOn[x.id]=x.on; });
+        var prevById={}; ads.forEach(function(x){ if(x&&x.id!=null) prevById[x.id]=x; });
         var keepLocal = ads.filter(function(x){ return !x.acct; });   // conserva anuncios de texto/demo locales
-        var server = d.ads.map(function(a){ return { id:(a.id||nid()), type:'audio', name:a.name||'Anuncio', url: API+a.url, on:(prevOn[a.id]!==undefined?prevOn[a.id]:true), sch:a.schedule||null, acct:true }; });
+        var server = d.ads.map(function(a){ var p=prevById[a.id];
+          // Si el anuncio ya estaba en memoria (el usuario puede estar editándolo), conserva SU horario y encendido;
+          // en carga en frío (sin copia en memoria) manda el servidor, que es la fuente de verdad.
+          return { id:(a.id||nid()), type:'audio', name:a.name||'Anuncio', url: API+a.url,
+                   on: p?(p.on!==false):(a.on!==false),
+                   sch: p?(p.sch||null):(a.schedule||null), acct:true }; });
         ads = keepLocal.concat(server);
         renderAds(); buildQueue(); return true;
       }
     }catch(e){}
     return false;
   }
-  (function(){ var _lastAdSync=0; function syncAds(){ var n=Date.now(); if(n-_lastAdSync<4000)return; _lastAdSync=n; if(acctTok()) reloadAds(); }
+  (function(){ var _lastAdSync=0; function syncAds(){ if(_adSaving>0)return; var n=Date.now(); if(n-_lastAdSync<4000)return; _lastAdSync=n; if(acctTok()) reloadAds(); }
     document.addEventListener('visibilitychange',function(){ if(!document.hidden) syncAds(); });
     window.addEventListener('focus',syncAds); })();
 
@@ -709,6 +725,7 @@
     if(!contribFileObj){ cShow('Escoge un archivo de música.','err'); return; }
     if(contribFileObj.size>10*1024*1024){ cShow('El archivo es muy grande (máximo 10 MB).','err'); return; }
     var name=($('#contribName').value||'').trim(); if(!name){ cShow('Escribe el nombre de la canción.','err'); return; }
+    var _nb=adNameBad(name); if(_nb){ cShow('El título tiene contenido no permitido ("'+_nb+'"). Cámbialo.','err'); return; }
     var genre=$('#contribGenre').value; if(!genre){ cShow('Escoge un género.','err'); return; }
     if(!$('#contribRights').checked){ cShow('Confirma que tienes los derechos.','err'); return; }
     if(!$('#contribNoReg').checked){ cShow('Confirma que no es reguetón ni contenido inapropiado.','err'); return; }
@@ -740,17 +757,29 @@
   var voices=[];
   function loadVoices(){ voices=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(function(v){return /es/i.test(v.lang);}); var sel=$('#voice'); if(!sel)return; sel.innerHTML=''; if(!voices.length){sel.innerHTML='<option>Voz del sistema</option>';return;} voices.forEach(function(v,i){var o=document.createElement('option');o.value=i;o.textContent=v.name;sel.appendChild(o);}); }
   if(window.speechSynthesis){ loadVoices(); speechSynthesis.onvoiceschanged=loadVoices; }
-  function previewAd(a){ if(playing)pausePlay(); stopAllAudio(); if(a.type==='audio'){ adEl.src=a.url; adEl.volume=Math.max(.8,vol); adEl.play().catch(function(){}); } }
+  function stopPreview(){ try{previewEl.pause();}catch(e){} _previewingId=null; try{ window.stationResumeAfterPreview&&window.stationResumeAfterPreview(); }catch(e){} }
+  function previewAd(a){
+    if(_previewingId===a.id){ stopPreview(); renderAds(); return; }   // mismo botón: detiene y retoma la emisora
+    if(a.type!=='audio'||!a.url) return;
+    try{ window.stationPauseForPreview&&window.stationPauseForPreview(); }catch(e){}   // pausa la emisora SIN perder el punto
+    _previewingId=a.id;
+    previewEl.src=a.url; previewEl.volume=Math.max(.8,vol);
+    previewEl.onended=function(){ stopPreview(); renderAds(); };
+    previewEl.onerror=function(){ stopPreview(); renderAds(); };
+    previewEl.play().catch(function(){ stopPreview(); renderAds(); });
+    renderAds();
+  }
   function renderAds(){ var w=$('#adlist'); w.innerHTML=''; if(!ads.length){ w.innerHTML='<div class="empty">Aún no tienes anuncios. Créalos en <b>Crear anuncio</b> y aparecerán aquí, con el botón ⏱ para programarlos.</div>'; return; }
     ads.forEach(function(a){ var wrap=document.createElement('div'); wrap.className='item2';
       var head=document.createElement('div'); head.className='item';
       head.innerHTML='<input type="checkbox" class="msel" '+(sel.ad[a.id]?'checked':'')+'><span>'+(a.type==='audio'?'🔊':'📝')+'</span><span class="g"><b></b><span class="st"></span></span><button class="iconbtn play" title="Oír">▶</button><button class="iconbtn prog" title="Programar">⏱</button><button class="sw-toggle" aria-pressed="'+(a.on!==false)+'"></button><button class="iconbtn rm">✕</button>';
       head.querySelector('b').textContent=adName(a); var stEl=head.querySelector('.st'); stEl.innerHTML=badge(a,'ad');
+      var pbtn=head.querySelector('.play'); if(_previewingId===a.id){ pbtn.textContent='⏸'; pbtn.title='Detener'; }
       head.querySelector('.msel').onchange=function(){ sel.ad[a.id]=this.checked; refreshBulk('ad'); };
       var ed=document.createElement('div'); ed.className='editwrap'; ed.hidden=true;
-      head.querySelector('.play').onclick=function(){previewAd(a);};
+      pbtn.onclick=function(){previewAd(a);};
       head.querySelector('.prog').onclick=function(){ if(ed.hidden){ attachSched(ed,a,true,function(){ stEl.innerHTML=badge(a,'ad'); buildQueue(); saveAdSchedule(a); }); ed.hidden=false; } else { ed.hidden=true; } };
-      head.querySelector('.sw-toggle').onclick=function(){a.on=!(a.on!==false); renderAds(); buildQueue();};
+      head.querySelector('.sw-toggle').onclick=function(){a.on=!(a.on!==false); saveAdOn(a); renderAds(); buildQueue();};
       head.querySelector('.rm').onclick=function(){ askConfirm('¿Borrar este anuncio? No se puede deshacer.').then(function(okc){ if(!okc)return;
         if(a.acct){ var t=acctTok(); if(t){ try{ fetch(API+'/ad/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,id:a.id})}).catch(function(){}); }catch(e){} } }
         delete sel.ad[a.id]; ads=ads.filter(function(x){return x!==a;}); renderAds(); buildQueue(); }); };
