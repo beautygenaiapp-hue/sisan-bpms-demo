@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>BPMS Online — Demostración</title>
+<title>BPMS Online — Tu emisora de negocio</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
   /* Consola de transmisión (dark, técnica). Deck "al aire" + cola en vivo con
@@ -745,15 +745,15 @@
   // Los guardados de anuncios van EN FILA (uno tras otro), nunca dos a la vez.
   // El servidor guarda toda la lista de anuncios junta, así que dos guardados simultáneos
   // se pisaban (uno perdía su cambio). Serializándolos se elimina esa carrera.
-  var _adSaving=0, _adSaveQ=Promise.resolve();
+  var _adSaving=0, _adSaveQ=Promise.resolve(), _adDirty={};   // _adDirty[id]=hora de un cambio local reciente (protege ~12s)
   function _queueAdSave(body){ var t=acctTok(); if(!t)return; _adSaving++;
     _adSaveQ = _adSaveQ.then(function(){
       return fetch(API+'/ad/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({token:t},body))}).then(function(){},function(){});
     }).then(function(){ _adSaving=Math.max(0,_adSaving-1); }, function(){ _adSaving=Math.max(0,_adSaving-1); });
     return _adSaveQ;
   }
-  function saveAdSchedule(a){ if(!a||!a.acct)return; _queueAdSave({id:a.id,schedule:a.sch||null}); }
-  function saveAdOn(a){ if(!a||!a.acct)return; _queueAdSave({id:a.id,on:(a.on!==false)}); }
+  function saveAdSchedule(a){ if(!a||!a.acct)return; _adDirty[a.id]=Date.now(); _queueAdSave({id:a.id,schedule:a.sch||null}); }
+  function saveAdOn(a){ if(!a||!a.acct)return; _adDirty[a.id]=Date.now(); _queueAdSave({id:a.id,on:(a.on!==false)}); }
   async function loadAccount(){
     var t=acctTok(); if(!t) return;
     try{ var meR=await fetch(API+'/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var me=await meR.json(); if(me&&me.ok&&me.name){ var h=document.querySelector('.acct h2'); if(h)h.textContent=me.name; } }catch(e){}
@@ -770,11 +770,13 @@
         var prevById={}; ads.forEach(function(x){ if(x&&x.id!=null) prevById[x.id]=x; });
         var keepLocal = ads.filter(function(x){ return !x.acct; });   // conserva anuncios de texto/demo locales
         var server = d.ads.map(function(a){ var p=prevById[a.id];
-          // Si el anuncio ya estaba en memoria (el usuario puede estar editándolo), conserva SU horario y encendido;
-          // en carga en frío (sin copia en memoria) manda el servidor, que es la fuente de verdad.
+          // Encendido y horario: se conserva el valor local SOLO si hubo un cambio local reciente en ESTE equipo
+          // (ventana de 12s que protege una edición recién hecha / guardándose). Pasada la ventana manda el servidor,
+          // así los cambios hechos desde otro dispositivo (casa) entran al equipo de la tienda. Gana el más reciente.
+          var _fresh = _adDirty[a.id] && (Date.now()-_adDirty[a.id] < 12000);
           return { id:(a.id||nid()), type:'audio', name:a.name||'Anuncio', url: API+a.url,
-                   on: p?(p.on!==false):(a.on!==false),
-                   sch: p?(p.sch||null):(a.schedule||null), acct:true }; });
+                   on: (p&&_fresh)?(p.on!==false):(a.on!==false),
+                   sch: (p&&_fresh)?(p.sch||null):(a.schedule||null), acct:true }; });
         ads = keepLocal.concat(server);
         renderAds(); buildQueue(); return true;
       }
