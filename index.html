@@ -418,6 +418,7 @@
   var playToken=0;
   var libBuf=[], _fillingBuf=false;   // buffer de próximas canciones (para mostrar títulos reales en la cola)
   function normSong(d){ return (d&&d.id)?{id:d.id, t:d.t||'Librería Sisan', lib:true}:null; }
+  var _bufRetry=0;
   function _bufPush(s){ if(s && !libBuf.some(function(x){return x.id===s.id;})) libBuf.push(s); }
   function fillLibBuf(){ if(_fillingBuf) return; var TARGET=6, need=TARGET-libBuf.length; if(need<=0) return;
     if(!OC.isOnline()){ for(var k=0;k<need;k++){ var rr=OC.nextReserve(); if(rr) _bufPush(normSong(rr)); } try{renderRows();}catch(e){} return; }
@@ -425,7 +426,7 @@
     var jobs=[]; for(var i=0;i<need;i++){ jobs.push(
       fetch(API+'/pista?mix='+encodeURIComponent(libMix)).then(function(r){return r.json();}).then(function(d){ _bufPush(normSong(d)); try{renderRows();}catch(e){} }).catch(function(){ OC.goOffline(); var rr=OC.nextReserve(); if(rr) _bufPush(normSong(rr)); try{renderRows();}catch(e){} })
     ); }
-    Promise.all(jobs).then(function(){ _fillingBuf=false; try{renderRows();}catch(e){} if(libBuf.length<TARGET){ /* algunas repetidas: completar en el próximo ciclo */ } });
+    Promise.all(jobs).then(function(){ _fillingBuf=false; try{renderRows();}catch(e){} if(libBuf.length<TARGET && OC.isOnline() && _bufRetry<4){ _bufRetry++; setTimeout(fillLibBuf,300); } else { _bufRetry=0; } });
   }
   function prefetchLib(){ fillLibBuf(); }   // compatibilidad con llamadas existentes
   var uploaded=[], ads=[];           // uploaded:{name,url,on}  ads:{type,name?,url?,text?,on}
