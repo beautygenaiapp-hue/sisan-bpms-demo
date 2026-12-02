@@ -199,15 +199,15 @@
         <label>Filtra por tipo</label>
         <select id="bankGenre" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:10px"><option value="">Todos los tipos</option></select>
         <div id="bankList" style="max-height:280px;overflow:auto;margin-top:10px"></div>
-        <label style="margin-top:8px">Volumen de la música: <span id="mlvl2">20%</span></label>
-        <input type="range" id="mrange2" min="5" max="60" value="20">
+        <label style="margin-top:8px">Volumen de la música: <span id="mlvl2">40%</span></label>
+        <input type="range" id="mrange2" min="5" max="70" value="40">
         <div class="foot" style="margin-top:8px">Jingles originales de Sisan, sin regalías. La mezcla se hace en tu navegador.</div>
       </div>
       <div id="jingleBox" class="hidden" style="margin-top:14px">
         <label>Tu archivo de música (MP3)</label>
         <input type="file" id="jingleInput" accept="audio/*" style="padding:9px">
-        <label style="margin-top:6px">Volumen de la música: <span id="mlvl">20%</span></label>
-        <input type="range" id="mrange" min="5" max="60" value="20">
+        <label style="margin-top:6px">Volumen de la música: <span id="mlvl">40%</span></label>
+        <input type="range" id="mrange" min="5" max="70" value="40">
         <label style="display:inline-flex;align-items:center;gap:7px;margin-top:4px"><input type="checkbox" id="jrights" style="width:auto;margin:0"> Confirmo que tengo los derechos de este audio.</label>
         <div class="foot" style="margin-top:8px">Tu archivo se mezcla aquí mismo, en tu navegador. No se sube a ningún servidor.</div>
       </div>
@@ -331,7 +331,7 @@ function findBad(text){
 }
 
 let TOKEN="", voiceId=VOICES[0].id, toneKey="energico", BAL=0;
-let musicMode="none", jingleFile=null, musicLevel=0.20;
+let musicMode="none", jingleFile=null, musicLevel=0.40;
 let bankJingle=null, bankJingles=[], bankAudio=new Audio();
 
 function show(el,t,cls){ el.textContent=t; el.className="msg show "+cls; }
@@ -690,8 +690,12 @@ async function mixVoiceWithMusic(voiceArr, jingleArr, level){
   const sr=44100, tail=1.5, dur=voice.duration+tail;
   const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
   const ctx=new OAC(2, Math.ceil(sr*dur), sr);
+  // Limitador de mezcla: permite un fondo con cuerpo sin que distorsione al sumarse con la voz
+  const comp=ctx.createDynamicsCompressor();
+  comp.threshold.setValueAtTime(-2,0); comp.knee.setValueAtTime(0,0); comp.ratio.setValueAtTime(20,0); comp.attack.setValueAtTime(0.003,0); comp.release.setValueAtTime(0.25,0);
+  comp.connect(ctx.destination);
   const vSrc=ctx.createBufferSource(); vSrc.buffer=voice;
-  vSrc.connect(ctx.destination); vSrc.start(0);
+  vSrc.connect(comp); vSrc.start(0);
   const mSrc=ctx.createBufferSource(); mSrc.buffer=music;
   const mb=musicBounds(music);              // loop continuo sobre la parte con música
   mSrc.loop=true; mSrc.loopStart=mb.start; mSrc.loopEnd=mb.end;
@@ -701,7 +705,7 @@ async function mixVoiceWithMusic(voiceArr, jingleArr, level){
   mGain.gain.linearRampToValueAtTime(lv, 0.5);
   mGain.gain.setValueAtTime(lv, Math.max(0.6, dur-2));
   mGain.gain.linearRampToValueAtTime(0.0001, dur);
-  mSrc.connect(mGain).connect(ctx.destination);
+  mSrc.connect(mGain).connect(comp);
   mSrc.start(0, mb.start); mSrc.stop(dur);   // empieza en la parte con música
   const rendered=await ctx.startRendering();
   return encodeMP3(rendered);
