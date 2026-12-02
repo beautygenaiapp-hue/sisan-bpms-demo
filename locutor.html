@@ -164,8 +164,13 @@
       <div class="msg" id="gioMsg"></div>
       <div id="gioIdeas" style="margin-top:14px"></div>
 
-      <div class="orline">o escribe tu anuncio tú mismo</div>
-      <textarea id="text" maxlength="3000" placeholder="Ejemplo: ¡Esta semana en tu tienda favorita, grandes ofertas en toda la mercancía! Ven hoy y aprovecha. Te esperamos."></textarea>
+    </div>
+
+    <!-- El texto del anuncio: su propio recuadro, claro y visible -->
+    <div class="card" id="textoCard" style="border-color:var(--acc)">
+      <h2 style="color:var(--acc);font-size:16px;text-transform:none;letter-spacing:0">✍️ El texto de tu anuncio</h2>
+      <p class="foot" style="margin:-4px 0 12px">Si usaste a Gio arriba, tu texto aparece aquí abajo. También puedes escribirlo o cambiarlo tú mismo. <b>Esto es lo que se va a locutar.</b></p>
+      <textarea id="text" maxlength="3000" placeholder="Escribe aquí el texto de tu anuncio… o pídeselo a Gio arriba. Ejemplo: ¡Esta semana en tu tienda favorita, grandes ofertas en toda la mercancía! Ven hoy y aprovecha."></textarea>
       <div class="counter" id="counter">0 caracteres · 1 anuncio</div>
       <div class="msg err" id="filterMsg"></div>
     </div>
