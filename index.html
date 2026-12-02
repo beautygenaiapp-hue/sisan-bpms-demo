@@ -767,6 +767,7 @@
   }
   function saveAdSchedule(a){ if(!a||!a.acct)return; _adDirty[a.id]=Date.now(); _queueAdSave({id:a.id,schedule:a.sch||null}); }
   function saveAdOn(a){ if(!a||!a.acct)return; _adDirty[a.id]=Date.now(); _queueAdSave({id:a.id,on:(a.on!==false)}); }
+  function saveAdName(a){ if(!a||!a.acct)return; _adDirty[a.id]=Date.now(); _queueAdSave({id:a.id,name:a.name}); }
   async function loadAccount(){
     var t=acctTok(); if(!t) return;
     try{ var meR=await fetch(API+'/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var me=await meR.json(); if(me&&me.ok&&me.name){ var h=document.querySelector('.acct h2'); if(h)h.textContent=me.name; } }catch(e){}
@@ -878,12 +879,13 @@
   function renderAds(){ var w=$('#adlist'); w.innerHTML=''; if(!ads.length){ w.innerHTML='<div class="empty">Aún no tienes anuncios. Créalos en <b>Crear anuncio</b> y aparecerán aquí, con el botón ⏱ para programarlos.</div>'; return; }
     ads.forEach(function(a){ var wrap=document.createElement('div'); wrap.className='item2';
       var head=document.createElement('div'); head.className='item';
-      head.innerHTML='<input type="checkbox" class="msel" '+(sel.ad[a.id]?'checked':'')+'><span>'+(a.type==='audio'?'🔊':'📝')+'</span><span class="g"><b></b><span class="st"></span></span><button class="iconbtn play" title="Oír">▶</button><button class="iconbtn prog" title="Programar">⏱</button><button class="sw-toggle" aria-pressed="'+(a.on!==false)+'"></button><button class="iconbtn rm">✕</button>';
+      head.innerHTML='<input type="checkbox" class="msel" '+(sel.ad[a.id]?'checked':'')+'><span>'+(a.type==='audio'?'🔊':'📝')+'</span><span class="g"><b></b><span class="st"></span></span>'+(a.type==='audio'?'<button class="iconbtn rename" title="Cambiar nombre">✏️</button>':'')+'<button class="iconbtn play" title="Oír">▶</button><button class="iconbtn prog" title="Programar">⏱</button><button class="sw-toggle" aria-pressed="'+(a.on!==false)+'"></button><button class="iconbtn rm">✕</button>';
       head.querySelector('b').textContent=adName(a); var stEl=head.querySelector('.st'); stEl.innerHTML=badge(a,'ad');
       var pbtn=head.querySelector('.play'); if(_previewingId===a.id){ pbtn.textContent='⏸'; pbtn.title='Detener'; }
       head.querySelector('.msel').onchange=function(){ sel.ad[a.id]=this.checked; refreshBulk('ad'); };
       var ed=document.createElement('div'); ed.className='editwrap'; ed.hidden=true;
       pbtn.onclick=function(){previewAd(a);};
+      var rnbtn=head.querySelector('.rename'); if(rnbtn) rnbtn.onclick=function(){ askPrompt('Nuevo nombre para este anuncio:', adName(a)).then(function(nv){ if(nv===null)return; nv=(nv||'').trim(); if(!nv)return; var bad=adNameBad(nv); if(bad){ adMsg('Ese nombre tiene contenido no permitido ("'+bad+'"). Cámbialo.','err'); return; } a.name=nv.slice(0,80); if(a.acct) saveAdName(a); renderAds(); }); };
       head.querySelector('.prog').onclick=function(){ if(ed.hidden){ attachSched(ed,a,true,function(){ stEl.innerHTML=badge(a,'ad'); buildQueue(); saveAdSchedule(a); }); ed.hidden=false; } else { ed.hidden=true; } };
       head.querySelector('.sw-toggle').onclick=function(){a.on=!(a.on!==false); saveAdOn(a); renderAds(); buildQueue();};
       head.querySelector('.rm').onclick=function(){ askConfirm('¿Borrar este anuncio? No se puede deshacer.').then(function(okc){ if(!okc)return;
@@ -902,6 +904,19 @@
     no.onclick=function(){done(false);}; yes.onclick=function(){done(true);}; ov.onclick=function(e){ if(e.target===ov) done(false); };
     row.appendChild(no); row.appendChild(yes); bx.appendChild(p); bx.appendChild(row); ov.appendChild(bx); document.body.appendChild(ov); yes.focus();
   }); }
+  function askPrompt(msg,current){ return new Promise(function(res){
+    var ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(6,10,18,.72);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+    var bx=document.createElement('div'); bx.style.cssText='background:#111826;border:1px solid #2a3647;border-radius:16px;max-width:380px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.5);font-family:inherit';
+    var p=document.createElement('p'); p.textContent=msg; p.style.cssText='margin:0 0 12px;color:#e8edf5;font-size:15px;line-height:1.5';
+    var inp=document.createElement('input'); inp.type='text'; inp.value=current||''; inp.maxLength=60; inp.style.cssText='width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid #2a3647;background:#0b1320;color:#e8edf5;font:inherit;margin-bottom:18px';
+    var row=document.createElement('div'); row.style.cssText='display:flex;gap:10px;justify-content:flex-end';
+    var no=document.createElement('button'); no.textContent='Cancelar'; no.style.cssText='padding:10px 16px;border-radius:10px;border:1px solid #2a3647;background:transparent;color:#b7c2d0;font:inherit;cursor:pointer';
+    var yes=document.createElement('button'); yes.textContent='Guardar'; yes.style.cssText='padding:10px 16px;border-radius:10px;border:0;background:#ff7a1a;color:#fff;font:inherit;font-weight:600;cursor:pointer';
+    function done(v){ try{document.body.removeChild(ov);}catch(e){} res(v); }
+    no.onclick=function(){done(null);}; yes.onclick=function(){done(inp.value);}; ov.onclick=function(e){ if(e.target===ov) done(null); };
+    inp.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); done(inp.value); } else if(e.key==='Escape'){ done(null); } });
+    row.appendChild(no); row.appendChild(yes); bx.appendChild(p); bx.appendChild(inp); bx.appendChild(row); ov.appendChild(bx); document.body.appendChild(ov); inp.focus(); try{inp.select();}catch(e){} });
+  }
   var AD_BLOCK=["reggaeton","reguetón","regueton","perreo","coño","cono","carajo","cabron","cabrón","puta","puto","puton","putón","mierda","joder","pendejo","pendeja","mamon","mamón","mamabicho","chingar","chingada","verga","pinga","culero","maricon","maricón","sexo","sexual","porno","xxx","desnuda","desnudo","orgasmo","tetas","nalgas","follar","cachonda","cachondo"];
   function adNameBad(s){ var t=(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); for(var i=0;i<AD_BLOCK.length;i++){ var w=AD_BLOCK[i].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); var re=new RegExp('(^|[^a-z0-9])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z0-9]|$)'); if(re.test(t)) return AD_BLOCK[i]; } return null; }
   $('#adFile').addEventListener('change',async function(e){
