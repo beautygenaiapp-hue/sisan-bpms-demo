@@ -881,6 +881,8 @@ window._loadAfiliado=async function(){
     gmsgHide();
     genBtn.disabled=true; var o=genBtn.textContent; genBtn.innerHTML='<span class="spin"></span>Gio está pensando…';
     el('gioIdeas').innerHTML='';
+    // Auto-aplica el DNA: guarda lo que el dueño escribió (si hay algo) antes de pedir ideas, para que no tenga que darle a "Guardar".
+    try{ var _brand={nombre:gv('gioNombre'),tipo:gv('gioTipo'),vende:gv('gioVende'),tono:gv('gioTono'),ofertas:gv('gioOfertas'),siNo:gv('gioSiNo')}; if(_brand.nombre||_brand.tipo||_brand.vende||_brand.tono||_brand.ofertas||_brand.siNo){ await fetch(GAPI+'/gio/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,brand:_brand})}); dnaLoaded=true; } }catch(e){}
     try{
       var r=await fetch(GAPI+'/gio/ideas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t,request:q})});
       var d=await r.json();
