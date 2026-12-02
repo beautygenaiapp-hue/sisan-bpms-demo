@@ -230,6 +230,7 @@
     <button role="tab" aria-selected="false" data-role="revendedor">Revendedor</button>
   </div>
   <div class="spacer"></div>
+  <button class="btn primary js-open-creator js-entrar" id="topEntrar" style="display:none;white-space:nowrap;margin-right:12px">Entrar</button>
   <span class="clock mono" id="clock">--:--:--</span>
 </div></div>
 
@@ -269,6 +270,7 @@
     <div class="acct">
       <div><h2>Supermercado Ejemplo</h2><div class="note">Consola BPMS · en línea</div></div>
       <span class="plan">Plan $39.99/mes</span>
+      <button class="btn primary js-open-creator js-entrar" style="display:none">Entrar a mi cuenta</button>
     </div>
 
     <!-- ACCIÓN: crear anuncio (siempre visible, alto en la página) -->
@@ -772,6 +774,11 @@
     libBuf=[]; fillLibBuf();
     await reloadAds();
   }
+  function updateAuthUI(){
+    var t=acctTok();
+    try{ document.querySelectorAll('.js-entrar').forEach(function(b){ b.style.display = t ? 'none' : ''; }); }catch(e){}
+    if(!t){ var h=document.querySelector('.acct h2'); var n=document.querySelector('.acct .note'); if(h) h.textContent='Tu emisora'; if(n) n.textContent='Entra a tu cuenta para ver tu programación'; }
+  }
   async function reloadAds(){
     var t=acctTok(); if(!t) return false;
     try{
@@ -967,13 +974,13 @@
   /* ===== CONTENIDO PRECARGADO (demostración para socios) ===== */
   /* Sin anuncios demo locales: los anuncios reales llegan del servidor (loadAccount),
      así se pueden programar, apagar y borrar y todo PERSISTE de verdad. */
-  wireBulk('music'); wireBulk('ad'); renderUploads(); renderAds(); renderSch(); renderGroups(); applyAdGapUI(); setSource('lib'); prefetchLib(); loadAccount();
+  wireBulk('music'); wireBulk('ad'); renderUploads(); renderAds(); renderSch(); renderGroups(); applyAdGapUI(); setSource('lib'); prefetchLib(); loadAccount(); updateAuthUI();
   // ===== Crear anuncio sin salir de la emisora (la música nunca para, solo baja) =====
   var volBeforeDuck=null;
   function duckMusic(on){ if(on){ if(volBeforeDuck===null) volBeforeDuck=vol; vol=Math.min(vol,0.18); } else if(volBeforeDuck!==null){ vol=volBeforeDuck; volBeforeDuck=null; } try{ musicEl.volume=vol; }catch(e){} try{ adEl.volume=Math.max(.5,vol); }catch(e){} try{ if(bedOn&&bedGain&&actx){ bedGain.gain.setValueAtTime(0.9*vol+0.0001, actx.currentTime); } }catch(e){} }
   function openCreator(){ var ov=$('#creatorOverlay'), fr=$('#creatorFrame'); if(!fr.getAttribute('src')) fr.setAttribute('src','locutor.html?embed=1'); ov.style.display='block'; try{ document.body.style.overflow='hidden'; }catch(e){} /* el volumen de la música permanece igual, sin tocar */
     var ovv=$('#ovVol'); if(ovv){ ovv.value=Math.round(vol*100); ovv.oninput=function(){ vol=this.value/100; try{musicEl.volume=vol;}catch(_){} try{adEl.volume=Math.max(.8,vol);}catch(_){} var ms=$('#vol'); if(ms) ms.value=this.value; try{localStorage.setItem('bpms_vol',String(vol));}catch(_){} }; } }
-  function closeCreator(){ var ov=$('#creatorOverlay'); if(ov) ov.style.display='none'; try{ document.body.style.overflow=''; }catch(e){} try{ var ifr=$('#creatorFrame').contentWindow; if(ifr&&ifr.stopPreviews) ifr.stopPreviews(); }catch(e){} try{ window.stationResumeAfterPreview&&window.stationResumeAfterPreview(); }catch(e){} try{ var p=loadAccount(); if(p&&p.then){ p.then(function(){ renderAds(); buildQueue(); }); } else { renderAds(); } }catch(e){} }
+  function closeCreator(){ var ov=$('#creatorOverlay'); if(ov) ov.style.display='none'; try{ document.body.style.overflow=''; }catch(e){} try{ var ifr=$('#creatorFrame').contentWindow; if(ifr&&ifr.stopPreviews) ifr.stopPreviews(); }catch(e){} try{ window.stationResumeAfterPreview&&window.stationResumeAfterPreview(); }catch(e){} try{ var p=loadAccount(); if(p&&p.then){ p.then(function(){ renderAds(); buildQueue(); updateAuthUI(); }); } else { renderAds(); updateAuthUI(); } }catch(e){} }
   window.closeCreator=closeCreator;
   // La emisora se pausa un instante mientras se escucha un preview en el creador, y retoma sola (el volumen no cambia)
   var _weParsedStation=false, _stationWasPlaying=false;
