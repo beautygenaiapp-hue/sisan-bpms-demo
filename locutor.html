@@ -221,6 +221,10 @@
       <div class="result" id="result">
         <label>Tu anuncio:</label>
         <audio id="player" controls></audio>
+        <div class="adname-row" style="margin-top:12px">
+          <label for="adName" style="display:block;font-size:13px;font-weight:700;margin-bottom:4px">Nombre del anuncio <span style="opacity:.6;font-weight:400">— para identificarlo en tu programación</span></label>
+          <input type="text" id="adName" maxlength="60" placeholder="Ej: Oferta viernes carne" style="width:100%;box-sizing:border-box">
+        </div>
         <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <button class="ghost hidden" id="btnReroll">🔄 Otra toma (gratis)</button>
           <a id="dl" download="anuncio.mp3"><button class="ghost">⬇ Descargar MP3</button></a>
@@ -495,6 +499,7 @@ async function doGenerate(){
     window.__lastAd=finalBlob;
     document.getElementById("player").src=url;
     document.getElementById("dl").href=url;
+    try{ var _an=document.getElementById("adName"); if(_an){ if(!_an.value.trim()){ var _t=((document.getElementById("text")||{}).value||"").trim().replace(/\s+/g," "); if(_t) _an.value=_t.slice(0,40); } } if(window._syncDl) window._syncDl(); }catch(e){}
     document.getElementById("result").classList.add("show");
     // cada anuncio nuevo se puede guardar de nuevo (el boton no debe quedar pegado)
     var _sa=document.getElementById("saveAcct"); if(_sa){ _sa.disabled=false; _sa.textContent="💾 Guardar en mi cuenta"; }
@@ -746,16 +751,33 @@ async function saveToAccount(btn){
     var buf=await blob.arrayBuffer(); var bytes=new Uint8Array(buf); var bin=''; var CH=0x8000;
     for(var i=0;i<bytes.length;i+=CH){ bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+CH)); }
     var b64=btoa(bin);
-    var _txt=((document.getElementById('text')||{}).value||'').trim().replace(/\s+/g,' ');
-    var _snip=_txt?(' — '+_txt.slice(0,32)+(_txt.length>32?'…':'')):'';
-    var _d=new Date();
-    var name='Anuncio '+_d.toLocaleDateString('es-PR',{day:'2-digit',month:'short'})+' '+_d.toLocaleTimeString('es-PR',{hour:'numeric',minute:'2-digit'})+_snip;
+    var _an=document.getElementById('adName');
+    var name=_an? _an.value.trim().slice(0,60) : '';
+    if(!name){
+      var _txt=((document.getElementById('text')||{}).value||'').trim().replace(/\s+/g,' ');
+      var _snip=_txt?(' — '+_txt.slice(0,32)+(_txt.length>32?'…':'')):'';
+      var _d=new Date();
+      name='Anuncio '+_d.toLocaleDateString('es-PR',{day:'2-digit',month:'short'})+' '+_d.toLocaleTimeString('es-PR',{hour:'numeric',minute:'2-digit'})+_snip;
+    }
     var r=await fetch('https://bpms-voice.beautygenaiapp.workers.dev/ad/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok,name:name,audio_b64:b64})});
     var d=await r.json().catch(function(){return {};});
-    if(r.ok&&d.ok){ try{localStorage.removeItem('bpms_draft');}catch(e){} btn.textContent='✓ Guardado en tu cuenta'; if(msg){ if(EMBED){ msg.innerHTML='Ya está en tu cuenta. <a href="#" id="toEmisora" style="color:var(--acc);font-weight:700;text-decoration:none">Volver a la emisora →</a>'; var te=document.getElementById('toEmisora'); if(te) te.onclick=function(ev){ ev.preventDefault(); try{ window.parent.closeCreator(); }catch(e){} }; } else { msg.innerHTML='Ya está en tu cuenta. <a href="index.html" style="color:var(--acc);font-weight:700;text-decoration:none">Ir a la emisora → Anuncios para programarlo →</a>'; } } }
+    if(r.ok&&d.ok){ try{localStorage.removeItem('bpms_draft');}catch(e){} btn.textContent='✓ Guardado en tu cuenta'; if(msg){ var _esc=name.replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); var _conf='✅ <b>“'+_esc+'”</b> ya está en tu programación — listo para ponerlo a sonar. '; msg.style.color='#34c759'; if(EMBED){ msg.innerHTML=_conf+'<a href="#" id="toEmisora" style="color:var(--acc);font-weight:700;text-decoration:none">Volver a la emisora →</a>'; var te=document.getElementById('toEmisora'); if(te) te.onclick=function(ev){ ev.preventDefault(); try{ window.parent.closeCreator(); }catch(e){} }; } else { msg.innerHTML=_conf+'<a href="index.html" style="color:var(--acc);font-weight:700;text-decoration:none">Ir a la emisora → Anuncios para programarlo →</a>'; } } }
     else { btn.textContent=old; btn.disabled=false; if(msg)msg.textContent=(d&&d.error)||'No se pudo guardar.'; }
   }catch(e){ btn.textContent=old; btn.disabled=false; if(msg)msg.textContent='Error al guardar.'; }
 }
+// Nombre del archivo de descarga, derivado del nombre que escribe el usuario
+function _adFileName(){
+  var _an=document.getElementById('adName');
+  var v=_an? _an.value.trim().slice(0,60) : '';
+  if(!v){
+    var _t=((document.getElementById('text')||{}).value||'').trim().replace(/\s+/g,' ');
+    v=_t? _t.slice(0,40) : 'anuncio';
+  }
+  v=v.replace(/[\/\\:*?"<>|]/g,'').replace(/\s+/g,' ').trim();
+  return (v||'anuncio')+'.mp3';
+}
+window._syncDl=function(){ var dl=document.getElementById('dl'); if(dl) dl.download=_adFileName(); };
+(function(){ var _an=document.getElementById('adName'); if(_an) _an.addEventListener('input', window._syncDl); })();
 </script>
 <style>
 #afiliadoCard .afrow{display:flex;gap:8px;margin:6px 0 4px}
