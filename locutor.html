@@ -242,6 +242,19 @@
       </div>
       <div class="msg" id="buyMsg"></div>
     </div>
+
+    <div class="card" id="afiliadoCard" style="display:none">
+      <h3>💸 Refiere y gana</h3>
+      <p class="sub">Comparte tu enlace. Cada negocio que se registre y pague un plan te deja una comisión <b>recurrente</b> mes a mes, mientras su cuenta siga activa.</p>
+      <label class="lbl">Tu enlace de afiliado</label>
+      <div class="afrow">
+        <input type="text" id="afLink" readonly>
+        <button type="button" id="afCopy">Copiar</button>
+      </div>
+      <div id="afSummary" class="afsum"></div>
+      <div id="afList"></div>
+    </div>
+
     <p class="foot">Sesión guardada solo en este navegador. <a href="#" id="logout">Cerrar sesión</a></p>
   </div>
 </div>
@@ -341,6 +354,7 @@ function enterApp(name,available){
   setBal(available||0);
   const g=document.getElementById("genMsg");
   if((available||0)<=0) show(g,"Tu cuenta no tiene anuncios disponibles. Para generar necesitas comprar un paquete de anuncios (pago en línea, próximamente).","warn");
+  try{ if(window._loadAfiliado) window._loadAfiliado(); }catch(e){}
 }
 
 // Tabs
@@ -375,7 +389,8 @@ document.getElementById("btnReg").onclick=async()=>{
   const u=document.getElementById("rUser").value.trim();
   const p=document.getElementById("rPass").value;
   if(!u||!p){ show(m,"Escribe usuario y contraseña.","err"); return; }
-  const res=await post("/register",{username:u,password:p,name:name});
+  let _ref=""; try{ _ref=localStorage.getItem("bpms_ref")||""; }catch(e){}
+  const res=await post("/register",{username:u,password:p,name:name,ref:_ref});
   if(!res.ok){ show(m,(res.data&&res.data.error)||"No se pudo crear la cuenta.","err"); return; }
   TOKEN=res.data.token;
   try{ localStorage.setItem("bpms_tok",TOKEN); }catch(e){}
@@ -704,6 +719,7 @@ window.stopPreviews=function(){ try{document.getElementById('player').pause();}c
 // auto-sesión: 1) token en el link (?t=...)  2) token guardado
 (async function(){
   let t=null;
+  try{ var _rf=new URLSearchParams(location.search).get("ref"); if(_rf){ _rf=_rf.toLowerCase().replace(/[^a-z0-9_-]/g,''); if(_rf) localStorage.setItem("bpms_ref",_rf); } }catch(e){}
   const urlTok=new URLSearchParams(location.search).get("t");
   if(urlTok){ t=urlTok; try{ localStorage.setItem("bpms_tok",urlTok); }catch(e){} try{ history.replaceState(null,'',location.pathname); }catch(e){} }
   if(!t){ try{ t=localStorage.getItem("bpms_tok"); }catch(e){} }
@@ -740,6 +756,50 @@ async function saveToAccount(btn){
     else { btn.textContent=old; btn.disabled=false; if(msg)msg.textContent=(d&&d.error)||'No se pudo guardar.'; }
   }catch(e){ btn.textContent=old; btn.disabled=false; if(msg)msg.textContent='Error al guardar.'; }
 }
+</script>
+<style>
+#afiliadoCard .afrow{display:flex;gap:8px;margin:6px 0 4px}
+#afiliadoCard .afrow input{flex:1;min-width:0;font-size:13px}
+#afiliadoCard .afsum{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+#afiliadoCard .afbox{flex:1;min-width:92px;background:rgba(255,255,255,.04);border:1px solid var(--line,#2a2a3a);border-radius:10px;padding:10px;text-align:center}
+#afiliadoCard .afbox b{display:block;font-size:20px;line-height:1.1}
+#afiliadoCard .afbox span{font-size:11px;opacity:.7}
+#afiliadoCard .afitem{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--line,#2a2a3a);font-size:13px;gap:8px}
+#afiliadoCard .afitem .afst{font-size:11px;padding:2px 8px;border-radius:999px}
+#afiliadoCard .afitem .on{background:rgba(52,199,89,.18);color:#34c759}
+#afiliadoCard .afitem .off{background:rgba(255,255,255,.08);opacity:.75}
+</style>
+<script>
+/* Programa de afiliados — 100% aditivo. Solo lee token y /affiliate/stats. */
+window._loadAfiliado=async function(){
+  try{
+    var card=document.getElementById('afiliadoCard'); if(!card) return;
+    var t=''; try{ t=localStorage.getItem('bpms_tok')||''; }catch(e){}
+    if(!t) return;
+    var r=await fetch('https://bpms-voice.beautygenaiapp.workers.dev/affiliate/stats',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})});
+    var d=await r.json().catch(function(){return {};});
+    if(!r.ok||!d.ok||!d.code) return;
+    var link='https://suenayvende.com/locutor.html?ref='+d.code;
+    var li=document.getElementById('afLink'); if(li) li.value=link;
+    var cp=document.getElementById('afCopy');
+    if(cp) cp.onclick=function(){ try{ li.select(); }catch(e){} try{ navigator.clipboard.writeText(link); }catch(e){ try{ document.execCommand('copy'); }catch(e2){} } var o=cp.textContent; cp.textContent='✓ Copiado'; setTimeout(function(){ cp.textContent=o; },1600); };
+    var money=(d.totalMonthly||0).toFixed(2);
+    var sum=document.getElementById('afSummary');
+    if(sum) sum.innerHTML='<div class="afbox"><b>'+(d.count||0)+'</b><span>referidos</span></div>'+
+      '<div class="afbox"><b>'+(d.activos||0)+'</b><span>activos</span></div>'+
+      '<div class="afbox"><b>$'+money+'</b><span>comisión / mes</span></div>';
+    var list=document.getElementById('afList'); if(!list) return;
+    var refs=d.referrals||[];
+    if(!refs.length){ list.innerHTML='<p class="sub" style="margin-top:4px">Todavía no tienes referidos. Comparte tu enlace para empezar.</p>'; return; }
+    var html='';
+    for(var i=0;i<refs.length;i++){ var x=refs[i];
+      var right=x.active?('<span class="afst on">$'+(x.commission||0).toFixed(2)+'/mes</span>'):'<span class="afst off">sin plan activo</span>';
+      html+='<div class="afitem"><span>'+(x.name||'—')+(x.plan?(' · '+x.plan):'')+'</span>'+right+'</div>';
+    }
+    list.innerHTML=html;
+    card.style.display='';
+  }catch(e){}
+};
 </script>
 <script>
 /* Gio · asistente creativo — 100% aditivo. Solo lee #text y dispara su evento input. */
