@@ -231,6 +231,7 @@
           <button class="ghost" id="saveAcct" onclick="saveToAccount(this)">💾 Guardar en mi cuenta</button>
           <span id="saveMsg" style="font-size:13px"></span>
           <span class="foot" id="takeNote"></span>
+          <button class="ghost" id="btnNuevo" style="font-weight:700;border-color:var(--acc);color:var(--acc)">➕ Nuevo anuncio</button>
         </div>
       </div>
     </div>
@@ -523,6 +524,34 @@ async function doGenerate(){
 }
 document.getElementById("btnGen").onclick=doGenerate;
 document.getElementById("btnReroll").onclick=doGenerate;
+
+// ➕ Nuevo anuncio: limpia TODO lo del anuncio (texto, nombre, Gio, resultado) para empezar otro,
+// sin tocar la voz, la musica ni el perfil del negocio.
+function resetCreator(){
+  try{
+    var t=document.getElementById('text'); if(t){ t.value=''; try{ t.dispatchEvent(new Event('input')); }catch(e){} }
+    var c=document.getElementById('counter'); if(c) c.textContent='0 caracteres · 1 anuncio';
+    var an=document.getElementById('adName'); if(an) an.value='';
+    var ga=document.getElementById('gioAsk'); if(ga) ga.value='';
+    var gi=document.getElementById('gioIdeas'); if(gi) gi.innerHTML='';
+    var gm=document.getElementById('gioMsg'); if(gm){ gm.textContent=''; gm.className='msg'; }
+    var gn=document.getElementById('genMsg'); if(gn){ gn.textContent=''; gn.className='msg'; }
+    var sm=document.getElementById('saveMsg'); if(sm){ sm.textContent=''; sm.innerHTML=''; }
+    var tn=document.getElementById('takeNote'); if(tn) tn.textContent='';
+    var fm=document.getElementById('filterMsg'); if(fm){ fm.textContent=''; fm.className='msg err'; }
+    var rr=document.getElementById('btnReroll'); if(rr) rr.classList.add('hidden');
+    var res=document.getElementById('result'); if(res) res.classList.remove('show');
+    var pl=document.getElementById('player'); if(pl){ try{ pl.pause(); }catch(e){} pl.removeAttribute('src'); try{ pl.load(); }catch(e){} }
+    var dl=document.getElementById('dl'); if(dl) dl.removeAttribute('href');
+    var sa=document.getElementById('saveAcct'); if(sa){ sa.disabled=false; sa.textContent='💾 Guardar en mi cuenta'; }
+    window.__lastAd=null;
+    try{ localStorage.removeItem('bpms_draft'); }catch(e){}
+    var top=document.getElementById('gioAsk')||document.getElementById('textoCard');
+    if(top){ try{ top.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){} }
+    try{ var gf=document.getElementById('gioAsk'); if(gf&&gf.focus) gf.focus(); }catch(e){}
+  }catch(e){}
+}
+(function(){ var _bn=document.getElementById('btnNuevo'); if(_bn) _bn.onclick=resetCreator; })();
 
 // Comprar (botones de planes)
 document.querySelectorAll(".plan").forEach(b=>{
