@@ -284,9 +284,9 @@ const VOICES = [
   { id:"HNIpMlHudYj9dX9ZYSGZ", name:"Sam", tag:"Versátil", desc:"Masculino versátil. Para todo tipo de anuncios." },
   { id:"yrsDrziGZnWsTlefm9Gi", name:"Nemesiel", tag:"Dinámico", desc:"Masculino dinámico. Ideal para eventos y promociones." }
 ];
-// Modelo Eleven v4, receta exacta de Muse: estabilidad 0.40 + similarity 0.75,
-// sin tocar ningun otro ajuste. La emocion la dan las MARCAS dentro del texto.
-const VS = { stability:0.40, similarity_boost:0.75 };
+// Modelo Eleven v4: estabilidad 0.30 (más matiz/expresión en el tono) + similarity 0.75.
+// La emoción la dan las MARCAS dentro del texto (las reparte el Director en el Worker).
+const VS = { stability:0.30, similarity_boost:0.75 };
 // open = marca de apertura ; close = marca que se re-inyecta en la frase de cierre.
 // desc = descripción del tono que la página le manda al Director (Claude) en el Worker.
 // Para añadir un tono nuevo, basta con agregarlo aquí (no hay que tocar el Worker).
