@@ -487,7 +487,7 @@
   function _tu(el){ if(!playing||!cur.isAudio||cur.el!==el)return; try{ var e=el.currentTime||0, t=el.duration||0; $('#tcur').textContent=fmt(e); if(t&&isFinite(t)&&el.readyState>=3){ $('#ttot').textContent=fmt(t); $('#pfill').style.width=Math.min(100,e/t*100)+'%'; $('#cue').innerHTML='Próximo en <b>'+fmt(Math.max(0,t-e))+'</b>'; } else { $('#ttot').textContent='—'; $('#pfill').style.width='0%'; $('#cue').innerHTML='Próximo en <b>—</b>'; } }catch(_){} }
   musicEl.addEventListener('timeupdate',function(){_tu(musicEl);}); adEl.addEventListener('timeupdate',function(){_tu(adEl);});
   function stopAllAudio(){ try{musicEl.pause();}catch(e){} try{adEl.pause();}catch(e){} try{if(previewEl){previewEl.pause();}}catch(e){} _previewingId=null; try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){} }
-  var queue=[], qi=-1, _syncRemote=null;
+  var queue=[], qi=-1, _syncRemote=null, _kickResume=null;
   var DEMO_SONG=15, DEMO_AD=7;
   var cur={kind:'song', total:0, isAudio:false, el:null, acc:0, startAt:0}; // acc=elapsed acumulado (demo), startAt=marca de tiempo
 
@@ -514,7 +514,7 @@
       try{ for(var i=0;i<ads.length;i++){ var a=ads[i]; if(a&&a.type==='audio'&&a.url) await cacheAd(a.url); }
         var guard=0; while(online && !full && reserve.length<TARGET && guard<400){ guard++; var d=await pista(); if(!d||!d.id) break; if(hasKey('song:'+d.id)){ ensureReserve(d.id,d.t); saveReserve(); continue; } var ok=await cacheSong(d.id,d.t); if(!ok) break; }
       }catch(e){} filling=false; updateBar(); }
-    async function probe(){ try{ var r=await fetch(API+'/pista?mix='+encodeURIComponent(libMix),{cache:'no-store'}); if(r&&r.ok){ if(!online){ online=true; hideBar(); } fill(); } }catch(e){} }
+    async function probe(){ try{ var r=await fetch(API+'/pista?mix='+encodeURIComponent(libMix),{cache:'no-store'}); if(r&&r.ok){ if(!online){ online=true; hideBar(); try{ if(_kickResume) _kickResume(); }catch(e){} } fill(); } }catch(e){} }
     function tick(){ if(online) fill(); else probe(); }
     function bar(){ var el=document.getElementById('ocbar'); if(!el){ el=document.createElement('div'); el.id='ocbar'; el.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#b4232a;color:#fff;font:600 13px/1.45 system-ui,-apple-system,sans-serif;padding:9px 14px;text-align:center;box-shadow:0 2px 12px rgba(0,0,0,.28)'; document.body.appendChild(el); } return el; }
     function showBar(){ var el=bar(); el.innerHTML='📴 Sin conexión — sonando desde la memoria ('+reserve.length+' en reserva)'; el.style.display='block'; }
@@ -523,7 +523,7 @@
     return {
       async init(){ if(started)return; started=true; db=await openDB(); if(db){ var ks=await allKeys(STORE); for(var i=0;i<ks.length;i++){ haveKeys[ks[i]]=1; } var m=await get(META,'reserve'); if(m&&m.v&&m.v.length){ reserve=m.v.slice(); } }
         try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
-        window.addEventListener('online', function(){ online=true; hideBar(); fill(); });
+        window.addEventListener('online', function(){ online=true; hideBar(); try{ if(_kickResume) _kickResume(); }catch(e){} fill(); });
         window.addEventListener('offline', function(){ online=false; showBar(); });
         setInterval(tick, 12000); fill(); },
       isOnline(){ return online; },
@@ -708,6 +708,27 @@
   }
   var lastAdv=0;
   function advance(){ if(!playing)return; var n=Date.now(); if(n-lastAdv<350)return; lastAdv=n; try{ if(_syncRemote) _syncRemote(); }catch(e){} qi++; if(qi>=queue.length){ buildQueue(); qi=0; } playItem(); }
+
+  // Reanuda el sonido cuando vuelve el internet (si la emisora quedó trabada o en "esperando").
+  function kickResume(){ if(!playing) return; try{ if(sched.respect && !within()) return; }catch(e){}
+    var el=cur.el;
+    if(!cur.isAudio || !el || !(el.currentSrc||el.src) || el.ended || el.error || el.paused){ try{ advance(); }catch(e){} }
+  }
+  _kickResume=kickResume;
+  // Watchdog: si está "AL AIRE" pero el audio se queda congelado (corte de internet a mitad), lo destraba solo.
+  var _wdLast=-1, _wdStuck=0;
+  setInterval(function(){
+    if(!playing){ _wdStuck=0; _wdLast=-1; return; }
+    try{ if(sched.respect && !within()){ _wdStuck=0; _wdLast=-1; return; } }catch(e){}
+    if(cur.isAudio && cur.el && !cur.el.ended){
+      var ct=cur.el.currentTime||0;
+      if(Math.abs(ct-_wdLast)<0.05){ _wdStuck++;
+        if(_wdStuck===2){ try{ cur.el.play().catch(function(){}); }catch(e){} }
+        else if(_wdStuck>=4){ _wdStuck=0; _wdLast=-1; try{ advance(); }catch(e){} return; }
+      } else { _wdStuck=0; }
+      _wdLast=ct;
+    } else { _wdStuck=0; _wdLast=-1; }
+  }, 5000);
 
   var raf=null;
   function loop(){ if(!playing){raf=null;return;}
