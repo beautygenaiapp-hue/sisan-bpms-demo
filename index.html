@@ -483,6 +483,8 @@
   function prefetchLib(){ fillLibBuf(); }   // compatibilidad con llamadas existentes
   var uploaded=[], ads=[];           // uploaded:{name,url,on}  ads:{type,name?,url?,text?,on}
   var musicEl=new Audio(), adEl=new Audio(), previewEl=new Audio(); try{musicEl.setAttribute('playsinline','');adEl.setAttribute('playsinline','');previewEl.setAttribute('playsinline','');musicEl.preload='auto';}catch(e){}
+  // Recuperación inmediata: si el audio al aire avisa que se atascó (buffer vacío por un corte), reintenta sonar al instante.
+  ['stalled','waiting','suspend'].forEach(function(ev){ [musicEl,adEl].forEach(function(el){ try{ el.addEventListener(ev, function(){ if(playing && cur && cur.el===el && !el.ended){ try{ el.play().catch(function(){}); }catch(e){} } }); }catch(e){} }); });
   var _previewingId=null;
   function _tu(el){ if(!playing||!cur.isAudio||cur.el!==el)return; try{ var e=el.currentTime||0, t=el.duration||0; $('#tcur').textContent=fmt(e); if(t&&isFinite(t)&&el.readyState>=3){ $('#ttot').textContent=fmt(t); $('#pfill').style.width=Math.min(100,e/t*100)+'%'; $('#cue').innerHTML='Próximo en <b>'+fmt(Math.max(0,t-e))+'</b>'; } else { $('#ttot').textContent='—'; $('#pfill').style.width='0%'; $('#cue').innerHTML='Próximo en <b>—</b>'; } }catch(_){} }
   musicEl.addEventListener('timeupdate',function(){_tu(musicEl);}); adEl.addEventListener('timeupdate',function(){_tu(adEl);});
