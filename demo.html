@@ -191,32 +191,50 @@
     var u=nextJingle();
     if(!u){ playAd(); return; }            // sin jingles: salta al anuncio
     el("prog").style.width="0%";
-    try{ musicEl.pause(); }catch(e){}
+    try{ musicEl.pause(); musicEl.onloadedmetadata=null; }catch(e){}
     musicEl.src=u; musicEl.muted=muted; musicEl.volume=0;
     var p=musicEl.play(); if(p&&p.catch) p.catch(function(){});
-    fadeVol(musicEl, 1, 700);
+    fadeVol(musicEl, 1, 800);
     var startT=Date.now();
     runProgress(MUSIC_SECS, function(){ return (Date.now()-startT)/1000; });
     function endSeg(){ if(g!==gen || state!=="music") return; if(activated){ toAd(g); } else { playMusic(); } }
-    segTimer=setTimeout(endSeg, MUSIC_SECS*1000);   // fin del segmento por tiempo
-    musicEl.onended=endSeg;                          // o si el jingle termina antes
+    // Programa el cambio de modo para que la música SIEMPRE alcance a bajar en fade
+    // antes de que el jingle termine solo (así nunca se corta de golpe).
+    function schedule(){
+      if(g!==gen || state!=="music") return;
+      var dur=musicEl.duration, secs=MUSIC_SECS;
+      if(dur && isFinite(dur) && dur>0){ secs=Math.min(MUSIC_SECS, Math.max(6, dur-2.2)); }
+      var wait=Math.max(400, secs*1000 - (Date.now()-startT));
+      if(segTimer) clearTimeout(segTimer);
+      segTimer=setTimeout(endSeg, wait);
+    }
+    schedule();
+    musicEl.onloadedmetadata=schedule;   // al conocer la duración real, re-ajusta
+    // Respaldo: si aun así el jingle termina, entra el anuncio sin golpe (con una respiración).
+    musicEl.onended=function(){ if(g!==gen || state!=="music") return; if(activated){ setTimeout(function(){ if(g===gen && state==="music") playAd(); },140); } else { playMusic(); } };
   }
   function toAd(g){
     if(g!==gen) return;
     if(segTimer){clearTimeout(segTimer);segTimer=null;}
     try{ musicEl.onended=null; }catch(e){}
-    fadeVol(musicEl, 0, 900, function(){ if(g!==gen) return; try{ musicEl.pause(); }catch(e){} playAd(); });
+    // La música baja suave (1.2s), una respiración breve, y entra el anuncio.
+    fadeVol(musicEl, 0, 1200, function(){
+      if(g!==gen) return;
+      try{ musicEl.pause(); }catch(e){}
+      setTimeout(function(){ if(g===gen) playAd(); }, 220);
+    });
   }
   function playAd(){
     var g=++gen; state="ad"; setNow("ad","Tu anuncio con voz profesional"); setAir(true);
     if(segTimer){clearTimeout(segTimer);segTimer=null;}
-    try{ musicEl.pause(); musicEl.onended=null; }catch(e){}
+    try{ musicEl.pause(); musicEl.onended=null; musicEl.onloadedmetadata=null; }catch(e){}
     el("prog").style.width="0%";
-    adEl.currentTime=0; adEl.muted=muted; adEl.volume=1;
+    adEl.currentTime=0; adEl.muted=muted; adEl.volume=0.6;
     // El anuncio SIEMPRE suena completo: solo 'ended' (o un error real) lo adelanta. Ningún temporizador lo corta.
     adEl.onended=function(){ if(g!==gen) return; playMusic(); };
     adEl.onerror=function(){ if(g!==gen) return; setTimeout(function(){ if(g===gen) playMusic(); },300); };
     var p=adEl.play(); if(p&&p.catch) p.catch(function(){ if(g===gen) playMusic(); });
+    fadeVol(adEl, 1, 320);   // el anuncio entra suave, sin golpe
     runProgress(1, function(){ return adEl.duration? (adEl.currentTime/adEl.duration) : 0; });
   }
   function forward(){
