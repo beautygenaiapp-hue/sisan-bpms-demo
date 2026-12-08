@@ -63,7 +63,9 @@
   .bal .n.zero{color:var(--bad)}
   .bal .n.low{color:var(--warn)}
   .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-  .plan{display:flex;flex-direction:column;align-items:flex-start;gap:3px;background:var(--panel2);border:1.5px solid var(--line);color:var(--ink);border-radius:12px;padding:14px;cursor:pointer;font-weight:700;font-size:15px;text-align:left}
+  .plan{display:flex;flex-direction:column;align-items:flex-start;gap:3px;background:var(--panel2);border:1.5px solid var(--line);color:var(--ink);border-radius:12px;padding:14px;cursor:pointer;font-weight:700;font-size:15px;text-align:left;position:relative}
+  .plan.reco{border-color:var(--acc);box-shadow:0 0 0 2px rgba(255,122,47,.25)}
+  .plan.reco::after{content:"Recomendado";position:absolute;top:-9px;right:10px;background:var(--acc);color:#0a0d12;font-size:9.5px;font-weight:800;letter-spacing:.4px;border-radius:999px;padding:2px 8px}
   .plan:hover{border-color:var(--acc)}
   .plan:disabled{opacity:.6;cursor:wait}
   .plan span{font-weight:500;font-size:12px;color:var(--mut)}
@@ -264,7 +266,7 @@
       <h2>Comprar anuncios</h2>
       <div class="foot" style="margin-bottom:12px">Pago seguro con Stripe. Las suscripciones renuevan cada mes; las recargas son pago único.</div>
       <div class="plans" id="plans">
-        <button class="plan" data-plan="basico">Básico<span>$39.99/mes · 6 anuncios</span></button>
+        <button class="plan" id="basicoPlan" data-plan="basico">Básico<span>$39.99/mes · 6 anuncios</span></button>
         <button class="plan" data-plan="comercio">Comercio<span>$59.99/mes · 15 anuncios</span></button>
         <button class="plan" data-plan="pro">Pro<span>$99.99/mes · 30 anuncios</span></button>
         <button class="plan" data-plan="recarga10">Recarga chica<span>$25 · 5 anuncios</span></button>
@@ -379,13 +381,31 @@ async function post(path,body){
   return { ok:r.ok, status:r.status, data:d, headers:r.headers };
 }
 
-function enterApp(name,available){
+var ENTITLED=false;
+function applyPlanUI(){
+  try{
+    var bc=document.getElementById("buyCard");
+    var h=bc&&bc.querySelector("h2");
+    var bp=document.getElementById("basicoPlan");
+    if(!ENTITLED){
+      if(h) h.textContent="Activa tu emisora — elige tu plan";
+      if(bp) bp.classList.add("reco");
+    } else {
+      if(h) h.textContent="Comprar anuncios";
+      if(bp) bp.classList.remove("reco");
+    }
+  }catch(e){}
+}
+function enterApp(name,available,entitled){
   TOKEN=TOKEN;
+  ENTITLED=!!entitled;
   document.getElementById("authCard").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
   setBal(available||0);
   const g=document.getElementById("genMsg");
-  if((available||0)<=0) show(g,"Tu cuenta no tiene anuncios disponibles. Para generar necesitas comprar un paquete de anuncios (pago en línea, próximamente).","warn");
+  if(!ENTITLED && (available||0)>0) show(g,"Tienes 1 anuncio de prueba gratis: créalo y escúchalo. Para descargarlo y ponerlo en tu emisora, activa tu plan abajo.","warn");
+  else if((available||0)<=0) show(g,"Para generar tus anuncios, activa tu plan abajo.","warn");
+  applyPlanUI();
   try{ if(window._loadAfiliado) window._loadAfiliado(); }catch(e){}
 }
 
@@ -409,7 +429,7 @@ async function doLogin(){
   if(!res.ok){ show(m,(res.data&&res.data.error)||"No se pudo entrar.","err"); return; }
   TOKEN=res.data.token;
   if(document.getElementById("remember").checked){ try{ localStorage.setItem("bpms_tok",TOKEN); }catch(e){} }
-  enterApp(res.data.name,res.data.available);
+  enterApp(res.data.name,res.data.available,res.data.entitled);
 }
 document.getElementById("btnLogin").onclick=doLogin;
 document.getElementById("lPass").addEventListener("keydown",e=>{ if(e.key==="Enter") doLogin(); });
@@ -426,7 +446,7 @@ document.getElementById("btnReg").onclick=async()=>{
   if(!res.ok){ show(m,(res.data&&res.data.error)||"No se pudo crear la cuenta.","err"); return; }
   TOKEN=res.data.token;
   try{ localStorage.setItem("bpms_tok",TOKEN); }catch(e){}
-  enterApp(res.data.name,res.data.available);
+  enterApp(res.data.name,res.data.available,res.data.entitled);
 };
 
 // Voces / tonos
@@ -538,9 +558,22 @@ async function doGenerate(){
       if(regLeft>0){ rr.classList.remove("hidden"); note.textContent="Te quedan "+regLeft+" toma"+(regLeft===1?"":"s")+" gratis de este texto. Si no te gusta, pide otra."; }
       else { rr.classList.add("hidden"); note.textContent="Sin tomas gratis extra de este texto. Cambia algo del texto para empezar de nuevo."; }
     }
-    let okMsg = charged>0 ? ("¡Anuncio generado! Se descontó "+charged+" anuncio"+(charged===1?"":"s")+". Escúchalo — si no te convence, dale “Otra toma”. Cuando te guste, dale 💾 Guardar en mi cuenta para que aparezca en tu emisora.") : "¡Otra toma lista, gratis! Escoge la que más te guste y dale 💾 Guardar en mi cuenta.";
-    okMsg += musicNote;
-    show(m, okMsg, "ok");
+    var _dl=document.getElementById("dl"), _sv=document.getElementById("saveAcct");
+    if(!ENTITLED){
+      // Trial: solo escuchar. Sin descarga, sin guardar. El cobro aparece aquí, en contexto.
+      if(_dl) _dl.style.display="none";
+      if(_sv) _sv.style.display="none";
+      var _tn=document.getElementById("takeNote"); if(_tn) _tn.textContent="";
+      if(rr) rr.classList.add("hidden");
+      show(m, "🎧 ¡Así suena tu anuncio en tu emisora! Este fue tu anuncio de prueba. Para descargarlo, guardarlo y ponerlo a sonar en tu local, activa tu plan — desde $39.99/mes."+musicNote, "ok");
+      try{ document.getElementById("buyCard").scrollIntoView({behavior:"smooth",block:"start"}); }catch(e){}
+    } else {
+      if(_dl) _dl.style.display="";
+      if(_sv) _sv.style.display="";
+      let okMsg = charged>0 ? ("¡Anuncio generado! Se descontó "+charged+" anuncio"+(charged===1?"":"s")+". Escúchalo — si no te convence, dale “Otra toma”. Cuando te guste, dale 💾 Guardar en mi cuenta para que aparezca en tu emisora.") : "¡Otra toma lista, gratis! Escoge la que más te guste y dale 💾 Guardar en mi cuenta.";
+      okMsg += musicNote;
+      show(m, okMsg, "ok");
+    }
     document.getElementById("player").play().catch(()=>{});
   }catch(e){
     show(m,"Error de conexión. Intenta de nuevo.","err");
@@ -800,7 +833,7 @@ window.stopPreviews=function(){ try{document.getElementById('player').pause();}c
   if(urlTok){ t=urlTok; try{ localStorage.setItem("bpms_tok",urlTok); }catch(e){} try{ history.replaceState(null,'',location.pathname); }catch(e){} }
   if(!t){ try{ t=localStorage.getItem("bpms_tok"); }catch(e){} }
   if(t){ try{ document.getElementById("authCard").classList.add("hidden"); }catch(e){} TOKEN=t; const res=await post("/me",{token:t});
-    if(res.ok){ enterApp(res.data.name,res.data.available); } else { try{localStorage.removeItem("bpms_tok");}catch(e){} try{ document.getElementById("authCard").classList.remove("hidden"); }catch(e){} } }
+    if(res.ok){ enterApp(res.data.name,res.data.available,res.data.entitled); } else { try{localStorage.removeItem("bpms_tok");}catch(e){} try{ document.getElementById("authCard").classList.remove("hidden"); }catch(e){} } }
   const pago=new URLSearchParams(location.search).get("pago");
   if(pago==="ok"){
     const m=document.getElementById("buyMsg"); if(m) show(m,"¡Pago recibido! Tus anuncios se acreditan en unos segundos.","ok");
