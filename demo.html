@@ -146,7 +146,7 @@
   var musicEl=new Audio(); musicEl.preload="auto"; musicEl.crossOrigin="anonymous";
   var adEl=new Audio();    adEl.preload="auto";    adEl.src=PROMO;
   var jingles=[];          // urls completas de jingles Sisan
-  var ji=0, state="idle", segTimer=null, progTimer=null, started=false, muted=true;
+  var ji=0, state="idle", segTimer=null, progTimer=null, adGuard=null, started=false, muted=true, activated=false;
   musicEl.muted=true; adEl.muted=true;
 
   function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i];a[i]=a[j];a[j]=t; } return a; }
@@ -159,7 +159,7 @@
     el("nplbl").textContent=kind==="ad"?"Anuncio · locutor profesional":"Música";
     el("npttl").textContent=title;
   }
-  function clearTimers(){ if(segTimer){clearTimeout(segTimer);segTimer=null;} if(progTimer){clearInterval(progTimer);progTimer=null;} }
+  function clearTimers(){ if(segTimer){clearTimeout(segTimer);segTimer=null;} if(progTimer){clearInterval(progTimer);progTimer=null;} if(adGuard){clearTimeout(adGuard);adGuard=null;} }
   function runProgress(totalSecs, getCur){
     var bar=el("prog");
     if(progTimer){clearInterval(progTimer);}
@@ -184,7 +184,9 @@
     setAir(true);
     var startT=Date.now();
     runProgress(MUSIC_SECS, function(){ return (Date.now()-startT)/1000; });
-    segTimer=setTimeout(fadeToAd, MUSIC_SECS*1000);
+    // Antes del primer toque: solo música (el navegador no deja sonar el anuncio en silencio).
+    // Tras activar el sonido: música -> anuncio -> música.
+    segTimer=setTimeout(function(){ if(activated) fadeToAd(); else playMusic(); }, MUSIC_SECS*1000);
   }
   function fadeToAd(){
     clearTimers();
@@ -197,9 +199,12 @@
     try{ musicEl.pause(); }catch(e){}
     adEl.currentTime=0; adEl.muted=muted;
     adEl.onended=function(){ playMusic(); };
-    var p=adEl.play(); if(p&&p.catch) p.catch(function(){});
+    var p=adEl.play(); if(p&&p.catch) p.catch(function(){ playMusic(); });  // si no pudo sonar, vuelve a música
     setAir(true);
     runProgress(1, function(){ return adEl.duration? (adEl.currentTime/adEl.duration) : 0; });
+    // Seguro anti-trabe: si el anuncio no avanza/termina a tiempo, regresa a música.
+    if(adGuard) clearTimeout(adGuard);
+    adGuard=setTimeout(function(){ if(state==="ad") playMusic(); }, ((adEl.duration||22)+5)*1000);
   }
   function forward(){
     if(!started){ start(); return; }
@@ -210,7 +215,7 @@
     if(jingles.length) playMusic(); else playAd();
   }
   function unmuteAll(){
-    muted=false; musicEl.muted=false; adEl.muted=false;
+    muted=false; activated=true; musicEl.muted=false; adEl.muted=false;
     el("sndchip").classList.remove("show");
     el("muteBtn").textContent="🔊 Sonido";
     if(!started){ start(); return; }
