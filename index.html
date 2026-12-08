@@ -353,7 +353,7 @@
         <input id="contribName" type="text" maxlength="120" placeholder="Ej: Marc Anthony - Vivir Mi Vida" style="width:100%;box-sizing:border-box">
         <label class="fl" style="margin-top:12px;display:block">Género</label>
         <select id="contribGenre" style="width:100%;box-sizing:border-box"><option value="">Escoge un género…</option></select>
-        <label style="display:flex;gap:9px;margin-top:14px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="contribRights" style="width:auto;margin:3px 0 0"> <span>Confirmo que tengo los derechos para aportar esta música al repertorio de Sisan.</span></label>
+        <p class="sub" style="margin-top:12px;font-size:12.5px">🎧 La reproducción de esta música ya está cubierta por las licencias de Sisan (ASCAP, BMI, SESAC).</p>
         <label style="display:flex;gap:9px;margin-top:9px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="contribNoReg" style="width:auto;margin:3px 0 0"> <span>Confirmo que <b>no es reguetón</b> y no tiene groserías ni contenido sexual.</span></label>
         <div style="margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn primary" id="contribBtn">Enviar al repertorio</button> <span id="contribMsg" style="font-size:13px"></span></div>
         <p class="foot" style="margin-top:12px">Revisamos el nombre que escribes: si trae groserías, contenido no permitido o reguetón, se rechaza automáticamente. No se acepta reguetón. Máximo 10 MB por canción.</p>
@@ -885,7 +885,6 @@
     var name=($('#contribName').value||'').trim(); if(!name){ cShow('Escribe el nombre de la canción.','err'); return; }
     var _nb=adNameBad(name); if(_nb){ cShow('El título tiene contenido no permitido ("'+_nb+'"). Cámbialo.','err'); return; }
     var genre=$('#contribGenre').value; if(!genre){ cShow('Escoge un género.','err'); return; }
-    if(!$('#contribRights').checked){ cShow('Confirma que tienes los derechos.','err'); return; }
     if(!$('#contribNoReg').checked){ cShow('Confirma que no es reguetón ni contenido inapropiado.','err'); return; }
     btn.disabled=true; cShow('Subiendo y revisando el contenido…','');
     try{
@@ -895,7 +894,7 @@
       if(r.ok&&d.ok){
         if(d.status==='publicada'){ cShow('✓ ¡Aceptada! Ya está en el repertorio ('+genre+').','ok'); }
         else { cShow('✓ Recibida. Quedó en revisión y entrará pronto.','ok'); }
-        contribFileObj=null; $('#contribFile').value=''; $('#contribName').value=''; $('#contribGenre').value=''; $('#contribRights').checked=false; $('#contribNoReg').checked=false; var p=$('#contribPicked'); if(p)p.textContent='';
+        contribFileObj=null; $('#contribFile').value=''; $('#contribName').value=''; $('#contribGenre').value=''; $('#contribNoReg').checked=false; var p=$('#contribPicked'); if(p)p.textContent='';
       } else { cShow(d.error||('No se pudo enviar ('+r.status+').'),'err'); }
     }catch(err){ cShow('No se pudo enviar. Intenta de nuevo.','err'); }
     btn.disabled=false;
