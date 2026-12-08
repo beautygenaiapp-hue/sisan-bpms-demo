@@ -146,7 +146,7 @@
   var musicEl=new Audio(); musicEl.preload="auto"; musicEl.crossOrigin="anonymous";
   var adEl=new Audio();    adEl.preload="auto";    adEl.src=PROMO;
   var jingles=[];          // urls completas de jingles Sisan
-  var ji=0, state="idle", segTimer=null, progTimer=null, adGuard=null, started=false, muted=true, activated=false;
+  var ji=0, state="idle", segTimer=null, progTimer=null, started=false, muted=true, activated=false, gen=0, kicked=false;
   musicEl.muted=true; adEl.muted=true;
 
   function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i];a[i]=a[j];a[j]=t; } return a; }
@@ -159,7 +159,6 @@
     el("nplbl").textContent=kind==="ad"?"Anuncio · locutor profesional":"Música";
     el("npttl").textContent=title;
   }
-  function clearTimers(){ if(segTimer){clearTimeout(segTimer);segTimer=null;} if(progTimer){clearInterval(progTimer);progTimer=null;} if(adGuard){clearTimeout(adGuard);adGuard=null;} }
   function runProgress(totalSecs, getCur){
     var bar=el("prog");
     if(progTimer){clearInterval(progTimer);}
@@ -173,42 +172,54 @@
 
   function nextJingle(){ if(!jingles.length) return null; var u=jingles[ji%jingles.length]; ji++; return u; }
 
+  // Rampa de volumen suave, para transiciones limpias (sin cortes secos).
+  function fadeVol(elm, target, ms, done){
+    try{
+      var start=elm.volume, steps=Math.max(1,Math.round(ms/40)), i=0;
+      var iv=setInterval(function(){ i++; try{ elm.volume=Math.max(0,Math.min(1,start+(target-start)*(i/steps))); }catch(e){} if(i>=steps){ clearInterval(iv); if(done) done(); } },40);
+    }catch(e){ if(done) done(); }
+  }
+
   function playMusic(){
-    clearTimers(); state="music"; setNow("music","Música de tu emisora");
+    var g=++gen; state="music"; setNow("music","Música de tu emisora"); setAir(true);
+    if(segTimer){clearTimeout(segTimer);segTimer=null;}
+    try{ adEl.pause(); adEl.onended=null; adEl.onerror=null; }catch(e){}
     var u=nextJingle();
-    if(!u){ playAd(); return; }           // sin jingles: salta al anuncio
-    el("prog").style.width="0%";
-    try{ adEl.pause(); }catch(e){}
-    musicEl.src=u; musicEl.muted=muted; musicEl.volume=1;
-    var p=musicEl.play(); if(p&&p.catch) p.catch(function(){});
-    setAir(true);
-    var startT=Date.now();
-    runProgress(MUSIC_SECS, function(){ return (Date.now()-startT)/1000; });
-    // Antes del primer toque: solo música (el navegador no deja sonar el anuncio en silencio).
-    // Tras activar el sonido: música -> anuncio -> música.
-    segTimer=setTimeout(function(){ if(activated) fadeToAd(); else playMusic(); }, MUSIC_SECS*1000);
-  }
-  function fadeToAd(){
-    clearTimers();
-    var v=musicEl.volume, i=0, steps=12;
-    var f=setInterval(function(){ i++; try{ musicEl.volume=Math.max(0,v*(1-i/steps)); }catch(e){} if(i>=steps){ clearInterval(f); try{ musicEl.pause(); musicEl.volume=v; }catch(e){} playAd(); } },35);
-  }
-  function playAd(){
-    clearTimers(); state="ad"; setNow("ad","Tu anuncio con voz profesional");
+    if(!u){ playAd(); return; }            // sin jingles: salta al anuncio
     el("prog").style.width="0%";
     try{ musicEl.pause(); }catch(e){}
-    adEl.currentTime=0; adEl.muted=muted;
-    adEl.onended=function(){ playMusic(); };
-    var p=adEl.play(); if(p&&p.catch) p.catch(function(){ playMusic(); });  // si no pudo sonar, vuelve a música
-    setAir(true);
+    musicEl.src=u; musicEl.muted=muted; musicEl.volume=0;
+    var p=musicEl.play(); if(p&&p.catch) p.catch(function(){});
+    fadeVol(musicEl, 1, 700);
+    var startT=Date.now();
+    runProgress(MUSIC_SECS, function(){ return (Date.now()-startT)/1000; });
+    function endSeg(){ if(g!==gen || state!=="music") return; if(activated){ toAd(g); } else { playMusic(); } }
+    segTimer=setTimeout(endSeg, MUSIC_SECS*1000);   // fin del segmento por tiempo
+    musicEl.onended=endSeg;                          // o si el jingle termina antes
+  }
+  function toAd(g){
+    if(g!==gen) return;
+    if(segTimer){clearTimeout(segTimer);segTimer=null;}
+    try{ musicEl.onended=null; }catch(e){}
+    fadeVol(musicEl, 0, 900, function(){ if(g!==gen) return; try{ musicEl.pause(); }catch(e){} playAd(); });
+  }
+  function playAd(){
+    var g=++gen; state="ad"; setNow("ad","Tu anuncio con voz profesional"); setAir(true);
+    if(segTimer){clearTimeout(segTimer);segTimer=null;}
+    try{ musicEl.pause(); musicEl.onended=null; }catch(e){}
+    el("prog").style.width="0%";
+    adEl.currentTime=0; adEl.muted=muted; adEl.volume=1;
+    // El anuncio SIEMPRE suena completo: solo 'ended' (o un error real) lo adelanta. Ningún temporizador lo corta.
+    adEl.onended=function(){ if(g!==gen) return; playMusic(); };
+    adEl.onerror=function(){ if(g!==gen) return; setTimeout(function(){ if(g===gen) playMusic(); },300); };
+    var p=adEl.play(); if(p&&p.catch) p.catch(function(){ if(g===gen) playMusic(); });
     runProgress(1, function(){ return adEl.duration? (adEl.currentTime/adEl.duration) : 0; });
-    // Seguro anti-trabe: si el anuncio no avanza/termina a tiempo, regresa a música.
-    if(adGuard) clearTimeout(adGuard);
-    adGuard=setTimeout(function(){ if(state==="ad") playMusic(); }, ((adEl.duration||22)+5)*1000);
   }
   function forward(){
     if(!started){ start(); return; }
-    if(state==="music"){ playAd(); } else { playMusic(); }
+    if(state==="ad"){ playMusic(); }
+    else if(activated){ toAd(gen); }
+    else { playMusic(); }
   }
   function start(){
     if(started) return; started=true;
@@ -221,6 +232,8 @@
     if(!started){ start(); return; }
     if(state==="music" && musicEl.paused){ musicEl.play().catch(function(){}); }
     if(state==="ad" && adEl.paused){ adEl.play().catch(function(){}); }
+    // Primer toque: deja oír un poco de música y trae el anuncio pronto (no a los 15s).
+    if(!kicked && state==="music"){ kicked=true; if(segTimer)clearTimeout(segTimer); var g=gen; segTimer=setTimeout(function(){ if(g===gen) toAd(g); }, 4500); }
   }
   function toggleMute(){
     muted=!muted; musicEl.muted=muted; adEl.muted=muted;
