@@ -108,9 +108,8 @@
 
       <div class="ctrls">
         <button class="cbtn" id="muteBtn" title="Silenciar">🔊 Sonido</button>
-        <button class="cbtn fwd" id="fwdBtn">⏭ Siguiente</button>
       </div>
-      <div class="hintrow" id="hint">Demostración · música de muestra + un anuncio de locutor, en bucle.</div>
+      <div class="hintrow" id="hint">Demostración · tu anuncio con locutor profesional y música, en bucle.</div>
     </div>
 
     <div style="margin:14px 0 0;padding:13px 15px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:12px;color:var(--ink2);font-size:13.5px;line-height:1.55">
@@ -142,62 +141,51 @@
 
 <script>
 (function(){
-  // Loop único, ya mezclado (música + anuncio con transición pulida). A prueba de balas:
-  // suena exactamente igual en cualquier equipo, sin mezclar nada en tiempo real.
-  var LOOP="loop.mp3?v=1";
-  var AD_START=11.0;            // seg del loop donde el anuncio pasa a ser protagonista
+  // Solo el anuncio (locutor + su música detrás), en bucle. Sin jingle aparte y sin
+  // transición. Arranca con el primer toque (los navegadores bloquean el audio hasta
+  // que la persona interactúa).
+  var SRC="promo.mp3?v=2";
   function el(id){ return document.getElementById(id); }
 
-  var a=new Audio(); a.preload="auto"; a.loop=true; a.src=LOOP; a.muted=true;
-  var muted=true, started=false, phase="";
+  var a=new Audio(); a.preload="auto"; a.loop=true; a.src=SRC;
+  var started=false, muted=false;
 
-  function setAir(on){ el("lamp").classList.toggle("on",on); el("airtxt").textContent=on?"En vivo":"Sintonizando…"; el("player").classList.toggle("playing",on); }
-  function setPhase(kind){
-    if(kind===phase) return; phase=kind;
-    var np=el("np");
-    np.classList.toggle("ad",kind==="ad");
-    el("npic").textContent=kind==="ad"?"🎙️":"🎵";
-    el("nplbl").textContent=kind==="ad"?"Anuncio · locutor profesional":"Música";
-    el("npttl").textContent=kind==="ad"?"Tu anuncio con voz profesional":"Música de tu emisora";
+  // El reproductor muestra el anuncio al aire desde el inicio.
+  el("np").classList.add("ad");
+  el("npic").textContent="🎙️";
+  el("nplbl").textContent="Anuncio · locutor profesional";
+  el("npttl").textContent="Tu emisora en vivo";
+
+  function setAir(on){
+    el("lamp").classList.toggle("on",on);
+    el("airtxt").textContent=on?"En vivo":"Toca para escuchar";
+    el("player").classList.toggle("playing",on);
   }
-  function tick(){
-    var d=a.duration||31.2, t=a.currentTime||0;
-    el("prog").style.width=Math.max(0,Math.min(100,(t/d)*100))+"%";
-    setPhase(t>=AD_START ? "ad" : "music");
-  }
+  function tick(){ var d=a.duration||1, t=a.currentTime||0; el("prog").style.width=Math.max(0,Math.min(100,(t/d)*100))+"%"; }
   a.addEventListener("timeupdate", tick);
 
-  function play(){ var p=a.play(); if(p&&p.catch) p.catch(function(){}); }
-  function start(){ if(started) return; started=true; a.muted=muted; play(); setAir(true); setPhase("music"); }
-
-  function unmuteAll(){
-    muted=false; a.muted=false;
+  function play(){ a.muted=muted; var p=a.play(); if(p&&p.catch) p.catch(function(){}); }
+  function begin(){
+    started=true; muted=false; a.muted=false;
     el("sndchip").classList.remove("show");
     el("muteBtn").textContent="🔊 Sonido";
-    if(!started){ start(); return; }
-    if(a.paused) play();
+    play(); setAir(true);
   }
   function toggleMute(){
+    if(!started){ begin(); return; }
     muted=!muted; a.muted=muted;
     el("muteBtn").textContent=muted?"🔇 Silencio":"🔊 Sonido";
-    el("sndchip").classList.toggle("show",muted);
     if(!muted && a.paused) play();
   }
-  function forward(){
-    if(!started){ start(); return; }
-    try{ a.currentTime=(a.currentTime < AD_START)? AD_START : 0; }catch(e){}
-    tick();
-  }
 
-  el("fwdBtn").onclick=forward;
+  el("sndchip").onclick=begin;
   el("muteBtn").onclick=toggleMute;
-  el("sndchip").onclick=unmuteAll;
-  // Primer gesto en cualquier parte activa el sonido (regla de autoplay de los navegadores)
-  ["pointerdown","keydown","touchstart"].forEach(function(ev){ window.addEventListener(ev, function once(){ unmuteAll(); window.removeEventListener(ev,once); }, {passive:true}); });
+  // Primer gesto en cualquier parte arranca el sonido (regla de autoplay de los navegadores)
+  ["pointerdown","keydown","touchstart"].forEach(function(ev){ window.addEventListener(ev, function once(){ begin(); window.removeEventListener(ev,once); }, {passive:true}); });
 
-  // Arranque automático en silencio (permitido por los navegadores); chip para activar sonido
+  // Llamado visible para que la persona toque y empiece a sonar
   el("sndchip").classList.add("show");
-  start();
+  setAir(false);
 })();
 </script>
 </body>
