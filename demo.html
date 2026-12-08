@@ -142,125 +142,51 @@
 
 <script>
 (function(){
-  var API="https://bpms-voice.beautygenaiapp.workers.dev";
-  var PROMO="promo.mp3";        // anuncio promocional (archivo estático, mismo origen)
-  var MUSIC_SECS=15;            // segundos de música por tanda
+  // Loop único, ya mezclado (música + anuncio con transición pulida). A prueba de balas:
+  // suena exactamente igual en cualquier equipo, sin mezclar nada en tiempo real.
+  var LOOP="loop.mp3?v=1";
+  var AD_START=11.0;            // seg del loop donde el anuncio pasa a ser protagonista
   function el(id){ return document.getElementById(id); }
 
-  var musicEl=new Audio(); musicEl.preload="auto"; musicEl.crossOrigin="anonymous";
-  var adEl=new Audio();    adEl.preload="auto";    adEl.src=PROMO;
-  var jingles=[];          // urls completas de jingles Sisan
-  var ji=0, state="idle", segTimer=null, progTimer=null, started=false, muted=true, activated=false, gen=0, kicked=false;
-  musicEl.muted=true; adEl.muted=true;
-
-  function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i];a[i]=a[j];a[j]=t; } return a; }
+  var a=new Audio(); a.preload="auto"; a.loop=true; a.src=LOOP; a.muted=true;
+  var muted=true, started=false, phase="";
 
   function setAir(on){ el("lamp").classList.toggle("on",on); el("airtxt").textContent=on?"En vivo":"Sintonizando…"; el("player").classList.toggle("playing",on); }
-  function setNow(kind,title){
+  function setPhase(kind){
+    if(kind===phase) return; phase=kind;
     var np=el("np");
     np.classList.toggle("ad",kind==="ad");
     el("npic").textContent=kind==="ad"?"🎙️":"🎵";
     el("nplbl").textContent=kind==="ad"?"Anuncio · locutor profesional":"Música";
-    el("npttl").textContent=title;
+    el("npttl").textContent=kind==="ad"?"Tu anuncio con voz profesional":"Música de tu emisora";
   }
-  function runProgress(totalSecs, getCur){
-    var bar=el("prog");
-    if(progTimer){clearInterval(progTimer);}
-    progTimer=setInterval(function(){
-      var t = getCur ? getCur() : null;
-      if(t==null) return;
-      var pct = Math.max(0, Math.min(100, (t/totalSecs)*100));
-      bar.style.width=pct+"%";
-    },120);
+  function tick(){
+    var d=a.duration||31.2, t=a.currentTime||0;
+    el("prog").style.width=Math.max(0,Math.min(100,(t/d)*100))+"%";
+    setPhase(t>=AD_START ? "ad" : "music");
   }
+  a.addEventListener("timeupdate", tick);
 
-  function nextJingle(){ if(!jingles.length) return null; var u=jingles[ji%jingles.length]; ji++; return u; }
+  function play(){ var p=a.play(); if(p&&p.catch) p.catch(function(){}); }
+  function start(){ if(started) return; started=true; a.muted=muted; play(); setAir(true); setPhase("music"); }
 
-  // Rampa de volumen suave, para transiciones limpias (sin cortes secos).
-  function fadeVol(elm, target, ms, done){
-    try{
-      var start=elm.volume, steps=Math.max(1,Math.round(ms/40)), i=0;
-      var iv=setInterval(function(){ i++; try{ elm.volume=Math.max(0,Math.min(1,start+(target-start)*(i/steps))); }catch(e){} if(i>=steps){ clearInterval(iv); if(done) done(); } },40);
-    }catch(e){ if(done) done(); }
-  }
-
-  function playMusic(){
-    var g=++gen; state="music"; setNow("music","Música de tu emisora"); setAir(true);
-    if(segTimer){clearTimeout(segTimer);segTimer=null;}
-    try{ adEl.pause(); adEl.onended=null; adEl.onerror=null; }catch(e){}
-    var u=nextJingle();
-    if(!u){ playAd(); return; }            // sin jingles: salta al anuncio
-    el("prog").style.width="0%";
-    try{ musicEl.pause(); musicEl.onloadedmetadata=null; }catch(e){}
-    musicEl.src=u; musicEl.muted=muted; musicEl.volume=0;
-    var p=musicEl.play(); if(p&&p.catch) p.catch(function(){});
-    fadeVol(musicEl, 1, 800);
-    var startT=Date.now();
-    runProgress(MUSIC_SECS, function(){ return (Date.now()-startT)/1000; });
-    function endSeg(){ if(g!==gen || state!=="music") return; if(activated){ toAd(g); } else { playMusic(); } }
-    // Programa el cambio de modo para que la música SIEMPRE alcance a bajar en fade
-    // antes de que el jingle termine solo (así nunca se corta de golpe).
-    function schedule(){
-      if(g!==gen || state!=="music") return;
-      var dur=musicEl.duration, secs=MUSIC_SECS;
-      if(dur && isFinite(dur) && dur>0){ secs=Math.min(MUSIC_SECS, Math.max(6, dur-2.2)); }
-      var wait=Math.max(400, secs*1000 - (Date.now()-startT));
-      if(segTimer) clearTimeout(segTimer);
-      segTimer=setTimeout(endSeg, wait);
-    }
-    schedule();
-    musicEl.onloadedmetadata=schedule;   // al conocer la duración real, re-ajusta
-    // Respaldo: si aun así el jingle terminara solo, entra el anuncio enseguida (sin silencio).
-    musicEl.onended=function(){ if(g!==gen || state!=="music") return; if(activated){ playAd(); } else { playMusic(); } };
-  }
-  function toAd(g){
-    if(g!==gen) return;
-    if(segTimer){clearTimeout(segTimer);segTimer=null;}
-    try{ musicEl.onended=null; musicEl.onloadedmetadata=null; }catch(e){}
-    // CROSSFADE (como una emisora real): la música baja MIENTRAS el anuncio ya está
-    // entrando. Se solapan ~0.7s, así nunca hay silencio muerto ni corte seco.
-    fadeVol(musicEl, 0, 900, function(){ try{ musicEl.pause(); }catch(e){} });
-    playAd();
-  }
-  function playAd(){
-    var g=++gen; state="ad"; setNow("ad","Tu anuncio con voz profesional"); setAir(true);
-    if(segTimer){clearTimeout(segTimer);segTimer=null;}
-    // OJO: no pausamos la música aquí — se está fundiendo en crossfade por debajo.
-    try{ adEl.onended=null; adEl.onerror=null; }catch(e){}
-    el("prog").style.width="0%";
-    adEl.currentTime=0; adEl.muted=muted; adEl.volume=0.45;
-    // El anuncio SIEMPRE suena completo: solo 'ended' (o un error real) lo adelanta. Ningún temporizador lo corta.
-    adEl.onended=function(){ if(g!==gen) return; playMusic(); };
-    adEl.onerror=function(){ if(g!==gen) return; setTimeout(function(){ if(g===gen) playMusic(); },300); };
-    var p=adEl.play(); if(p&&p.catch) p.catch(function(){ if(g===gen) playMusic(); });
-    fadeVol(adEl, 1, 650);   // el anuncio sube suave mientras la música baja (crossfade)
-    runProgress(1, function(){ return adEl.duration? (adEl.currentTime/adEl.duration) : 0; });
-  }
-  function forward(){
-    if(!started){ start(); return; }
-    if(state==="ad"){ playMusic(); }
-    else if(activated){ toAd(gen); }
-    else { playMusic(); }
-  }
-  function start(){
-    if(started) return; started=true;
-    if(jingles.length) playMusic(); else playAd();
-  }
   function unmuteAll(){
-    muted=false; activated=true; musicEl.muted=false; adEl.muted=false;
+    muted=false; a.muted=false;
     el("sndchip").classList.remove("show");
     el("muteBtn").textContent="🔊 Sonido";
     if(!started){ start(); return; }
-    if(state==="music" && musicEl.paused){ musicEl.play().catch(function(){}); }
-    if(state==="ad" && adEl.paused){ adEl.play().catch(function(){}); }
-    // Primer toque: deja oír un poco de música y trae el anuncio pronto (no a los 15s).
-    if(!kicked && state==="music"){ kicked=true; if(segTimer)clearTimeout(segTimer); var g=gen; segTimer=setTimeout(function(){ if(g===gen) toAd(g); }, 4500); }
+    if(a.paused) play();
   }
   function toggleMute(){
-    muted=!muted; musicEl.muted=muted; adEl.muted=muted;
+    muted=!muted; a.muted=muted;
     el("muteBtn").textContent=muted?"🔇 Silencio":"🔊 Sonido";
     el("sndchip").classList.toggle("show",muted);
-    if(!muted){ if(state==="music"&&musicEl.paused)musicEl.play().catch(function(){}); if(state==="ad"&&adEl.paused)adEl.play().catch(function(){}); }
+    if(!muted && a.paused) play();
+  }
+  function forward(){
+    if(!started){ start(); return; }
+    try{ a.currentTime=(a.currentTime < AD_START)? AD_START : 0; }catch(e){}
+    tick();
   }
 
   el("fwdBtn").onclick=forward;
@@ -269,17 +195,9 @@
   // Primer gesto en cualquier parte activa el sonido (regla de autoplay de los navegadores)
   ["pointerdown","keydown","touchstart"].forEach(function(ev){ window.addEventListener(ev, function once(){ unmuteAll(); window.removeEventListener(ev,once); }, {passive:true}); });
 
-  // Carga de jingles Sisan (públicos, limpios de licencia) y arranque automático en silencio
-  (function boot(){
-    fetch(API+"/jingles/list").then(function(r){return r.json();}).then(function(d){
-      var list=(d&&d.jingles)||[];
-      jingles=shuffle(list.map(function(j){ return API+(j.url||("/jingle/audio/"+j.id)); }));
-    }).catch(function(){}).finally(function(){
-      // Intenta arrancar de una vez (en silencio, que sí permiten los navegadores)
-      el("sndchip").classList.add("show");
-      start();
-    });
-  })();
+  // Arranque automático en silencio (permitido por los navegadores); chip para activar sonido
+  el("sndchip").classList.add("show");
+  start();
 })();
 </script>
 </body>
