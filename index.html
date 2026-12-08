@@ -476,6 +476,20 @@
 
   /* ===== estado ===== */
   var API="https://bpms-voice.beautygenaiapp.workers.dev";
+  // --- Cerradura: solo suena la librería Sisan con suscripción activa ---
+  // Sin suscripción (o sin sesión) el servidor responde 402 a /pista y aquí mandamos al demo.
+  function lockOut(){ try{ if(location.pathname.indexOf('/demo')<0) location.replace('/demo.html'); }catch(e){ try{ location.href='/demo.html'; }catch(_){} } }
+  (function(){
+    var _f=window.fetch;
+    window.fetch=function(input,init){
+      var url=''; try{ url=(typeof input==='string')?input:((input&&input.url)||''); }catch(e){}
+      var isPista=(url.indexOf(API+'/pista')===0);
+      if(isPista){ try{ var tk=localStorage.getItem('bpms_tok')||''; if(tk){ init=init||{}; var h=new Headers((init&&init.headers)||{}); if(!h.has('x-bpms-token')) h.set('x-bpms-token',tk); init.headers=h; } }catch(e){} }
+      var p=_f.call(this,input,init);
+      if(isPista){ try{ p.then(function(res){ try{ if(res&&res.status===402) lockOut(); }catch(e){} },function(){}); }catch(e){} }
+      return p;
+    };
+  })();
   var playing=false, source='lib', ambiente='variada', libMix='variada', _mixLocalAt=0;
   var adGap=3; try{ var _g=parseInt(localStorage.getItem('bpms_adgap')||'3',10); if(_g>=1&&_g<=6) adGap=_g; }catch(e){}  // canciones entre anuncios
   var playToken=0;
@@ -807,7 +821,7 @@
   function saveAdName(a){ if(!a||!a.acct)return; _adDirty[a.id]=Date.now(); _queueAdSave({id:a.id,name:a.name}); }
   async function loadAccount(){
     var t=acctTok(); if(!t) return;
-    try{ var meR=await fetch(API+'/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var me=await meR.json(); if(me&&me.ok&&me.name){ var h=document.querySelector('.acct h2'); if(h)h.textContent=me.name; } }catch(e){}
+    try{ var meR=await fetch(API+'/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var me=await meR.json(); if(me&&me.entitled===false){ lockOut(); return; } if(me&&me.ok&&me.name){ var h=document.querySelector('.acct h2'); if(h)h.textContent=me.name; } }catch(e){}
     try{ var mr=await fetch(API+'/music/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t})}); var md=await mr.json(); if(md&&md.ok){ if(md.mix){ libMix=md.mix; applyLibMix(); } if(md.adGap){ adGap=md.adGap; try{ localStorage.setItem('bpms_adgap', String(adGap)); }catch(e3){} applyAdGapUI(); } } }catch(e){}
     libBuf=[]; fillLibBuf();
     await reloadAds();
