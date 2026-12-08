@@ -109,7 +109,7 @@
       <div class="ctrls">
         <button class="cbtn" id="muteBtn" title="Silenciar">🔊 Sonido</button>
       </div>
-      <div class="hintrow" id="hint">Demostración · tu anuncio con locutor profesional y música, en bucle.</div>
+      <div class="hintrow" id="hint">Demostración · anuncios con locutores profesionales y música, en bucle.</div>
     </div>
 
     <div style="margin:14px 0 0;padding:13px 15px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:12px;color:var(--ink2);font-size:13.5px;line-height:1.55">
@@ -144,7 +144,7 @@
   // Solo el anuncio (locutor + su música detrás), en bucle. Sin jingle aparte y sin
   // transición. Arranca con el primer toque (los navegadores bloquean el audio hasta
   // que la persona interactúa).
-  var SRC="promo.mp3?v=2";
+  var SRC="loop.mp3?v=3";
   function el(id){ return document.getElementById(id); }
 
   var a=new Audio(); a.preload="auto"; a.loop=true; a.src=SRC;
