@@ -210,31 +210,30 @@
     }
     schedule();
     musicEl.onloadedmetadata=schedule;   // al conocer la duración real, re-ajusta
-    // Respaldo: si aun así el jingle termina, entra el anuncio sin golpe (con una respiración).
-    musicEl.onended=function(){ if(g!==gen || state!=="music") return; if(activated){ setTimeout(function(){ if(g===gen && state==="music") playAd(); },140); } else { playMusic(); } };
+    // Respaldo: si aun así el jingle terminara solo, entra el anuncio enseguida (sin silencio).
+    musicEl.onended=function(){ if(g!==gen || state!=="music") return; if(activated){ playAd(); } else { playMusic(); } };
   }
   function toAd(g){
     if(g!==gen) return;
     if(segTimer){clearTimeout(segTimer);segTimer=null;}
-    try{ musicEl.onended=null; }catch(e){}
-    // La música baja suave (1.2s), una respiración breve, y entra el anuncio.
-    fadeVol(musicEl, 0, 1200, function(){
-      if(g!==gen) return;
-      try{ musicEl.pause(); }catch(e){}
-      setTimeout(function(){ if(g===gen) playAd(); }, 220);
-    });
+    try{ musicEl.onended=null; musicEl.onloadedmetadata=null; }catch(e){}
+    // CROSSFADE (como una emisora real): la música baja MIENTRAS el anuncio ya está
+    // entrando. Se solapan ~0.7s, así nunca hay silencio muerto ni corte seco.
+    fadeVol(musicEl, 0, 900, function(){ try{ musicEl.pause(); }catch(e){} });
+    playAd();
   }
   function playAd(){
     var g=++gen; state="ad"; setNow("ad","Tu anuncio con voz profesional"); setAir(true);
     if(segTimer){clearTimeout(segTimer);segTimer=null;}
-    try{ musicEl.pause(); musicEl.onended=null; musicEl.onloadedmetadata=null; }catch(e){}
+    // OJO: no pausamos la música aquí — se está fundiendo en crossfade por debajo.
+    try{ adEl.onended=null; adEl.onerror=null; }catch(e){}
     el("prog").style.width="0%";
-    adEl.currentTime=0; adEl.muted=muted; adEl.volume=0.6;
+    adEl.currentTime=0; adEl.muted=muted; adEl.volume=0.45;
     // El anuncio SIEMPRE suena completo: solo 'ended' (o un error real) lo adelanta. Ningún temporizador lo corta.
     adEl.onended=function(){ if(g!==gen) return; playMusic(); };
     adEl.onerror=function(){ if(g!==gen) return; setTimeout(function(){ if(g===gen) playMusic(); },300); };
     var p=adEl.play(); if(p&&p.catch) p.catch(function(){ if(g===gen) playMusic(); });
-    fadeVol(adEl, 1, 320);   // el anuncio entra suave, sin golpe
+    fadeVol(adEl, 1, 650);   // el anuncio sube suave mientras la música baja (crossfade)
     runProgress(1, function(){ return adEl.duration? (adEl.currentTime/adEl.duration) : 0; });
   }
   function forward(){
