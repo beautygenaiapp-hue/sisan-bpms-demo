@@ -79,6 +79,23 @@
   .orline{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:12px;margin:20px 0 12px}
   .orline::before,.orline::after{content:"";flex:1;height:1px;background:var(--line)}
   .genbtn{font-size:16px;padding:15px 30px}
+  /* --- Gio: asistente guía siempre visible --- */
+  #gioGuide{position:sticky;top:0;z-index:40;background:linear-gradient(180deg,#1b2230,#161b22);border:1.5px solid var(--acc);border-radius:14px;padding:12px 14px;margin:0 0 18px;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+  #gioGuide .gg-top{display:flex;align-items:center;gap:10px}
+  #gioGuide .gg-av{width:34px;height:34px;border-radius:50%;background:var(--acc);color:#0a0d12;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:17px;flex:none}
+  #gioGuide .gg-name{font-weight:800;font-size:14px}
+  #gioGuide .gg-name span{color:var(--acc);font-weight:600}
+  #gioGuide .gg-step{margin-left:auto;font-size:11px;color:var(--mut);font-weight:700;letter-spacing:.4px;white-space:nowrap}
+  #gioGuide .gg-min{cursor:pointer;color:var(--mut);font-size:20px;line-height:1;padding:0 6px;user-select:none}
+  #gioGuide .gg-bubble{background:#0e1116;border:1px solid var(--line);border-radius:10px;padding:11px 13px;margin-top:10px;font-size:14px;line-height:1.5}
+  #gioGuide .gg-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  #gioGuide .gg-btn{background:var(--acc);color:#0a0d12;border:0;border-radius:9px;padding:9px 15px;font-weight:700;font-size:13px;cursor:pointer}
+  #gioGuide .gg-btn.sec{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:600}
+  #gioGuide .gg-bar{height:4px;background:var(--panel2);border-radius:999px;margin-top:11px;overflow:hidden}
+  #gioGuide .gg-bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .4s}
+  #gioGuide.min .gg-bubble,#gioGuide.min .gg-actions,#gioGuide.min .gg-bar{display:none}
+  @keyframes ggpulse{0%{box-shadow:0 0 0 0 rgba(255,122,47,.55)}100%{box-shadow:0 0 0 12px rgba(255,122,47,0)}}
+  .gio-highlight{animation:ggpulse 1.1s ease-out 2;border-color:var(--acc)!important;box-shadow:0 0 0 2px var(--acc) inset!important}
 </style>
 </head>
 <body>
@@ -89,6 +106,22 @@
     <span class="bal hidden" id="bal">Anuncios: <span class="n" id="balN">0</span></span>
   </header>
   <p class="sub">Crea el anuncio con voz de locutor profesional. Escoge la voz, el tono, escribe tu mensaje y genera.</p>
+
+  <!-- Gio · asistente guía (siempre visible) -->
+  <div id="gioGuide">
+    <div class="gg-top">
+      <div class="gg-av">G</div>
+      <div class="gg-name">Gio <span>· tu asistente</span></div>
+      <div class="gg-step" id="ggStep">Paso 1 de 6</div>
+      <div class="gg-min" id="ggMin" title="Minimizar">–</div>
+    </div>
+    <div class="gg-bubble" id="ggMsg">¡Hola! Soy Gio 👋 Yo te llevo paso a paso. <b>Comienza aquí:</b> entra o crea tu cuenta.</div>
+    <div class="gg-actions" id="ggActions">
+      <button class="gg-btn" id="ggGo">Llévame 👇</button>
+      <button class="gg-btn sec" id="ggNext" style="display:none">Siguiente →</button>
+    </div>
+    <div class="gg-bar"><i id="ggBar"></i></div>
+  </div>
 
   <!-- Acceso -->
   <div class="card" id="authCard">
@@ -124,17 +157,20 @@
 
   <!-- App -->
   <div id="app" class="hidden">
-    <!-- Guía rápida de 3 pasos -->
-    <div class="howto">
-      <span class="ht">Tu anuncio en 3 pasos:</span>
-      <span class="st"><b>1</b> Gio te escribe el texto</span>
-      <span class="st"><b>2</b> Escoge la voz y el tono</span>
-      <span class="st"><b>3</b> Genera y guárdalo</span>
+    <!-- PASO 2 · La voz (va primero, según el flujo que guía Gio) -->
+    <div class="card" id="voiceCard">
+      <span class="stepnum">PASO 2 · TU VOZ</span>
+      <h2>Escoge la voz y el tono</h2>
+      <label>Locutor</label>
+      <div class="voices" id="voices"></div>
+      <label style="margin-top:16px">Tono</label>
+      <div class="tones" id="tones"></div>
+      <div class="foot">El tono ajusta la entrega de la voz (energía, calma, seriedad).</div>
     </div>
 
-    <!-- PASO 1 · Tu texto: Gio (héroe) + tu propio texto -->
+    <!-- PASO 3 · Tu texto: Gio te lo escribe o lo escribes tú -->
     <div class="card hero" id="gioCard">
-      <span class="badge-start">★ EMPIEZA AQUÍ</span>
+      <span class="stepnum">PASO 3 · TU TEXTO</span>
       <h2>✨ Gio · tu asistente creativo</h2>
       <p style="margin:-2px 0 4px;font-size:16px">¿No sabes cómo hacer tu anuncio, ni cómo redactar el texto? <b>Gio te asiste.</b></p>
       <p class="foot" style="margin:0 0 14px">Dile qué quieres promover y Gio te escribe 3 anuncios listos para locutar. Escoge el que más te guste y pásalo a tu texto.</p>
@@ -175,20 +211,9 @@
       <div class="msg err" id="filterMsg"></div>
     </div>
 
-    <!-- PASO 2 · La voz -->
-    <div class="card">
-      <span class="stepnum">PASO 2</span>
-      <h2>Escoge la voz y el tono</h2>
-      <label>Locutor</label>
-      <div class="voices" id="voices"></div>
-      <label style="margin-top:16px">Tono</label>
-      <div class="tones" id="tones"></div>
-      <div class="foot">El tono ajusta la entrega de la voz (energía, calma, seriedad).</div>
-    </div>
-
-    <!-- PASO 3 · Música -->
+    <!-- PASO 4 · Música -->
     <div class="card" id="musicCard">
-      <span class="stepnum">PASO 3</span>
+      <span class="stepnum">PASO 4</span>
       <h2>Música de fondo (opcional)</h2>
       <div class="tones" id="musicModes">
         <div class="tone sel" data-mm="none">Sin música</div>
@@ -955,8 +980,79 @@ window._loadAfiliado=async function(){
     try{ ta.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){}
     try{ ta.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
     try{ ta.focus(); }catch(e){}
-    gmsg('Listo — tu opción está abajo, en el recuadro de tu anuncio. Ajústala y sigue al Paso 2 (la voz).','ok');
+    gmsg('Listo — tu texto está abajo, en el recuadro de tu anuncio. Ajústalo y sigue con la música o dale Generar.','ok');
   }
+})();
+</script>
+<script>
+/* Gio · guía paso a paso — 100% aditivo. Señala y acompaña; NO cambia la lógica existente. */
+(function(){
+  function el(id){ return document.getElementById(id); }
+  var guide=el('gioGuide'); if(!guide) return;
+  function appVisible(){ var a=el('app'); return a && !a.classList.contains('hidden'); }
+  // Orden pedido: 1 cuenta · 2 voz · 3 texto · 4 música · 5 generar · 6 guardar/programar
+  var steps=[
+    { n:1, target:'authCard', go:'Llévame 👇',
+      msg:'¡Hola! Soy Gio 👋 Yo te llevo paso a paso. <b>Comienza aquí:</b> entra o crea tu cuenta.',
+      done:function(){ return appVisible(); } },
+    { n:2, target:'voiceCard', go:'Llévame a las voces 👇',
+      msg:'Paso 2 — <b>escoge la voz</b> de tu locutor y el tono. Toca la que más te guste.',
+      done:function(){ return _voicePicked; } },
+    { n:3, target:'gioCard', go:'Llévame al texto 👇',
+      msg:'Paso 3 — <b>escribe tu anuncio</b>. ¿No sabes qué poner? Dime qué quieres promover arriba y yo te lo escribo.',
+      done:function(){ var t=el('text'); return !!(t && t.value.trim().length>0); } },
+    { n:4, target:'musicCard', go:'Llévame a la música 👇', skip:true,
+      msg:'Paso 4 (opcional) — ponle <b>música de fondo</b> del banco o sube la tuya. O déjalo sin música; tú decides.',
+      done:function(){ return _musicTouched; } },
+    { n:5, target:'btnGen', go:'Llévame a Generar 👇',
+      msg:'Paso 5 — dale a <b>🎙 Generar mi anuncio</b>. En segundos lo escuchas. Si no te gusta, pide “otra toma”.',
+      done:function(){ var r=el('result'); return !!(r && r.classList.contains('show')); } },
+    { n:6, target:'result', go:'Ver mi anuncio 👇', last:true,
+      msg:'¡Quedó! 🎉 Dale <b>💾 Guardar en mi cuenta</b>. Luego ve a tu <b>emisora</b> y prográmalo (día, hora y expiración) con el botón ⏱ de cada anuncio.',
+      done:function(){ return false; } }
+  ];
+  var _voicePicked=false, _musicTouched=false, cur=0;
+  if(appVisible()) cur=1;
+  function node(){ return el(steps[cur].target); }
+  function render(){
+    var s=steps[cur];
+    el('ggStep').textContent='Paso '+s.n+' de 6';
+    el('ggMsg').innerHTML=s.msg;
+    el('ggBar').style.width=Math.round(((s.last?6:(s.n-1))/6)*100)+'%';
+    el('ggGo').textContent=s.go||'Llévame 👇';
+    var nx=el('ggNext');
+    if(s.skip){ nx.style.display='inline-block'; nx.textContent='Saltar la música →'; }
+    else { nx.style.display='none'; }
+  }
+  function highlight(n){
+    if(!n) return;
+    try{ n.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
+    try{ n.classList.remove('gio-highlight'); void n.offsetWidth; n.classList.add('gio-highlight'); }catch(e){}
+    setTimeout(function(){ try{ n.classList.remove('gio-highlight'); }catch(e){} }, 2600);
+  }
+  function advance(){
+    try{
+      var moved=false;
+      while(cur<steps.length-1 && steps[cur].done()){ cur++; moved=true; }
+      if(moved) render();
+    }catch(e){}
+  }
+  el('ggGo').onclick=function(){ highlight(node()); };
+  el('ggNext').onclick=function(){ if(cur<steps.length-1){ cur++; render(); highlight(node()); } };
+  var minimized=false;
+  el('ggMin').onclick=function(){ minimized=!minimized; guide.classList.toggle('min',minimized); el('ggMin').textContent=minimized?'+':'–'; };
+  // Detectores de avance (en captura, sin pisar los handlers que ya existen)
+  document.addEventListener('click',function(ev){
+    try{
+      if(ev.target.closest && ev.target.closest('#voices .voice')){ _voicePicked=true; setTimeout(advance,60); }
+      if(ev.target.closest && ev.target.closest('#musicModes .tone')){ _musicTouched=true; }
+    }catch(e){}
+  }, true);
+  var tx=el('text'); if(tx) tx.addEventListener('input', function(){ setTimeout(advance,60); });
+  var bg=el('btnGen'); if(bg) bg.addEventListener('click', function(){ setTimeout(advance,500); });
+  try{ var ap=el('app'); if(ap){ new MutationObserver(function(){ if(appVisible() && cur===0) advance(); }).observe(ap,{attributes:true,attributeFilter:['class']}); } }catch(e){}
+  setInterval(advance, 1500);
+  render(); advance();
 })();
 </script>
 </body>
