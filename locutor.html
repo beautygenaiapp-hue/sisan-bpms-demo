@@ -59,6 +59,9 @@
   @keyframes sp{to{transform:rotate(360deg)}}
   a{color:var(--acc)}
   .bal{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px}
+  .hhbtn{background:var(--acc);color:#0a0d12;border:0;border-radius:999px;padding:7px 14px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap}
+  .hhbtn.ghosthh{background:transparent;color:var(--mut);border:1px solid var(--line);font-weight:700;margin-left:8px}
+  .hhbtn:hover{filter:brightness(1.05)}
   .bal .n{font-weight:700;color:var(--ok)}
   .bal .n.zero{color:var(--bad)}
   .bal .n.low{color:var(--warn)}
@@ -106,6 +109,8 @@
     <a href="index.html" id="backEmisora" style="text-decoration:none;color:var(--acc);font-weight:700;font-size:14px;margin-right:12px;white-space:nowrap">← Volver a la emisora</a>
     <h1>BPMS Online</h1><span class="tag">Generador de anuncios</span>
     <span class="bal hidden" id="bal">Anuncios: <span class="n" id="balN">0</span></span>
+    <button type="button" id="goPlans" class="hhbtn hidden" style="margin-left:10px">💳 Planes</button>
+    <button type="button" id="logout2" class="hhbtn ghosthh hidden">Salir</button>
   </header>
   <p class="sub">Crea el anuncio con voz de locutor profesional. Escoge la voz, el tono, escribe tu mensaje y genera.</p>
 
@@ -152,7 +157,7 @@
       <label>Contraseña (mínimo 6 caracteres)</label>
       <input id="rPass" type="password" autocomplete="new-password" placeholder="crea tu contraseña">
       <button id="btnReg">Crear mi cuenta</button>
-      <div class="foot">Al crear tu cuenta aún no tienes anuncios disponibles. Para generar, compra un paquete de anuncios (próximamente con pago en línea).</div>
+      <div class="foot">Al crear tu cuenta te damos <b>1 anuncio gratis</b> para que lo escuches. Para descargarlo y ponerlo en tu emisora, activas tu plan desde $39.99/mes.</div>
       <div class="msg" id="regMsg"></div>
     </div>
   </div>
@@ -401,6 +406,7 @@ function enterApp(name,available,entitled){
   ENTITLED=!!entitled;
   document.getElementById("authCard").classList.add("hidden");
   document.getElementById("app").classList.remove("hidden");
+  try{ document.getElementById("goPlans").classList.remove("hidden"); document.getElementById("logout2").classList.remove("hidden"); }catch(e){}
   setBal(available||0);
   const g=document.getElementById("genMsg");
   if(!ENTITLED && (available||0)>0) show(g,"Tienes 1 anuncio de prueba gratis: créalo y escúchalo. Para descargarlo y ponerlo en tu emisora, activa tu plan abajo.","warn");
@@ -632,6 +638,8 @@ document.addEventListener('visibilitychange', function(){ if(!document.hidden){ 
 window.addEventListener('focus', function(){ try{updateCounter();}catch(e){} if(TOKEN){ post("/me",{token:TOKEN}).then(function(r){ if(r&&r.ok) setBal(r.data.available); }).catch(function(){}); } });
 
 document.getElementById("logout").onclick=(e)=>{ e.preventDefault(); try{localStorage.removeItem("bpms_tok");}catch(e){} location.href=location.pathname; };
+(function(){ var _gp=document.getElementById("goPlans"); if(_gp) _gp.onclick=function(){ try{ document.getElementById("buyCard").scrollIntoView({behavior:"smooth",block:"start"}); }catch(e){} };
+var _lo2=document.getElementById("logout2"); if(_lo2) _lo2.onclick=function(){ try{localStorage.removeItem("bpms_tok");}catch(e){} location.href=location.pathname; }; })();
 
 try{ var _sv=localStorage.getItem('bpms_voice'); if(_sv && VOICES.some(function(v){return v.id===_sv;})) voiceId=_sv; }catch(e){}
 try{ var _st=localStorage.getItem('bpms_tone'); if(_st && TONES[_st]) toneKey=_st; }catch(e){}
