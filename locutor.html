@@ -153,6 +153,8 @@
       <p style="margin:0 0 14px;color:var(--acc);font-weight:700;font-size:15px">Regístrate gratis y crea tu anuncio — pruébalo tú mismo.</p>
       <label>Nombre del negocio</label>
       <input id="rName" placeholder="Ej: Supermercado La Economía">
+      <label>Correo electrónico</label>
+      <input id="rEmail" type="email" autocomplete="email" placeholder="tu@correo.com">
       <label>Usuario (letras, números, _ o -)</label>
       <input id="rUser" autocomplete="username" placeholder="escoge tu usuario">
       <label>Contraseña (mínimo 6 caracteres)</label>
@@ -445,11 +447,13 @@ document.getElementById("lPass").addEventListener("keydown",e=>{ if(e.key==="Ent
 document.getElementById("btnReg").onclick=async()=>{
   const m=document.getElementById("regMsg"); hide(m);
   const name=document.getElementById("rName").value.trim();
+  const email=document.getElementById("rEmail").value.trim();
   const u=document.getElementById("rUser").value.trim();
   const p=document.getElementById("rPass").value;
   if(!u||!p){ show(m,"Escribe usuario y contraseña.","err"); return; }
+  if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ show(m,"Escribe un correo electrónico válido.","err"); return; }
   let _ref=""; try{ _ref=localStorage.getItem("bpms_ref")||""; }catch(e){}
-  const res=await post("/register",{username:u,password:p,name:name,ref:_ref});
+  const res=await post("/register",{username:u,password:p,name:name,email:email,ref:_ref});
   if(!res.ok){ show(m,(res.data&&res.data.error)||"No se pudo crear la cuenta.","err"); return; }
   TOKEN=res.data.token;
   try{ localStorage.setItem("bpms_tok",TOKEN); }catch(e){}
