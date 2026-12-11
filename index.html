@@ -993,7 +993,7 @@
   $('#genAd').addEventListener('click',function(){ var t=($('#adText')||{}).value.trim(); if(!t)return; var bad=adNameBad(t); if(bad){ adMsg('Ese texto tiene contenido no permitido ("'+bad+'"). Cámbialo.','err'); return; } ads.push({id:nid(),type:'text',text:t,on:true}); renderAds(); buildQueue(); $('#adText').value=''; adMsg('',''); });
 
   /* horario */
-  var sched={days:{mon:1,tue:1,wed:1,thu:1,fri:1,sat:1,sun:0},open:'08:00',close:'21:00',respect:true};
+  var sched={days:{mon:1,tue:1,wed:1,thu:1,fri:1,sat:1,sun:1},open:'08:00',close:'21:00',respect:false};
   function toMin(s){var p=s.split(':');return (+p[0])*60+(+p[1]);}
   function within(){ var now=new Date(); var dk=['sun','mon','tue','wed','thu','fri','sat'][now.getDay()]; if(!sched.days[dk])return false; var hm=now.getHours()*60+now.getMinutes(); return hm>=toMin(sched.open)&&hm<toMin(sched.close); }
   function renderSch(){ var el=$('#schStatus'); if(!el)return; if(!sched.respect){ el.innerHTML='<span class="pill ok"><span class="pulse"></span> Suena siempre</span><span class="note">Horario desactivado.</span>'; } else if(within()){ el.innerHTML='<span class="pill ok"><span class="pulse"></span> Dentro de horario</span><span class="note">Suena normal.</span>'; } else { el.innerHTML='<span class="pill warn">● Fuera de horario</span><span class="note">Cerrado — estaría en silencio.</span>'; } }
