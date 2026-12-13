@@ -501,6 +501,9 @@
   function _bufPush(s){ if(s && !libBuf.some(function(x){return x.id===s.id;})) libBuf.push(s); }
   function fillLibBuf(){ if(_fillingBuf) return; var TARGET=6, need=TARGET-libBuf.length; if(need<=0) return;
     if(!OC.isOnline()){ for(var k=0;k<need;k++){ var rr=OC.nextReserve(); if(rr) _bufPush(normSong(rr)); } try{renderRows();}catch(e){} return; }
+    // Con internet: si ya hay reserva suficiente, la rotacion SALE de la reserva (suena local, sin datos);
+    // el servidor queda solo para renovar la reserva poco a poco (OC.topUp -> fill con ritmo).
+    if(OC.reserveReady()){ for(var k2=0;k2<need;k2++){ var rr2=OC.nextReserve(); if(rr2) _bufPush(normSong(rr2)); } try{renderRows();}catch(e){} OC.topUp(); return; }
     _fillingBuf=true;
     var jobs=[]; for(var i=0;i<need;i++){ jobs.push(
       fetch(API+'/pista?mix='+encodeURIComponent(libMix)).then(function(r){return r.json();}).then(function(d){ _bufPush(normSong(d)); try{renderRows();}catch(e){} }).catch(function(){ OC.goOffline(); var rr=OC.nextReserve(); if(rr) _bufPush(normSong(rr)); try{renderRows();}catch(e){} })
@@ -539,9 +542,24 @@
     async function cacheSong(id,title){ if(full) return false; try{ var r=await fetch(API+'/audio/'+encodeURIComponent(id),{cache:'no-store'}); if(!r.ok) return false; var b=await r.blob(); await put(STORE,{key:'song:'+id,blob:b,title:title||'',kind:'song'}); haveKeys['song:'+id]=1; ensureReserve(id,title); saveReserve(); return true; }catch(e){ if(e&&(e.name==='QuotaExceededError'||e.code===22)) full=true; return false; } }
     async function cacheAd(url){ if(hasKey('ad:'+url)||full) return; try{ var r=await fetch(url,{cache:'no-store'}); if(!r.ok) return; var b=await r.blob(); await put(STORE,{key:'ad:'+url,blob:b,kind:'ad'}); haveKeys['ad:'+url]=1; }catch(e){ if(e&&(e.name==='QuotaExceededError'||e.code===22)) full=true; } }
     async function pista(){ try{ var r=await fetch(API+'/pista?mix='+encodeURIComponent(libMix),{cache:'no-store'}); if(!r.ok) return null; return await r.json(); }catch(e){ online=false; showBar(); return null; } }
+    function _sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+    // Llenado gradual: rapido en Wi-Fi, lento en datos moviles, muy lento si el equipo pide ahorrar datos.
+    // Si el navegador no informa la red (p.ej. iOS), se usa un ritmo medio prudente.
+    function netDelay(){ try{ var c=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+        if(!c) return 3000;
+        if(c.saveData) return 15000;
+        var ty=(c.type||'').toLowerCase();
+        if(ty==='wifi'||ty==='ethernet') return 500;
+        var et=(c.effectiveType||'').toLowerCase();
+        if(ty==='cellular') return (et==='4g')?4000:9000;
+        if(et==='4g') return 2500;
+        if(et==='3g') return 8000;
+        if(et==='2g'||et==='slow-2g') return 15000;
+        return 3000;
+      }catch(e){ return 3000; } }
     async function fill(){ if(filling||!db||!online) return; filling=true;
       try{ for(var i=0;i<ads.length;i++){ var a=ads[i]; if(a&&a.type==='audio'&&a.url) await cacheAd(a.url); }
-        var guard=0; while(online && !full && reserve.length<TARGET && guard<400){ guard++; var d=await pista(); if(!d||!d.id) break; if(hasKey('song:'+d.id)){ ensureReserve(d.id,d.t); saveReserve(); continue; } var ok=await cacheSong(d.id,d.t); if(!ok) break; }
+        var guard=0; while(online && !full && reserve.length<TARGET && guard<400){ guard++; var d=await pista(); if(!d||!d.id) break; if(hasKey('song:'+d.id)){ ensureReserve(d.id,d.t); saveReserve(); continue; } var ok=await cacheSong(d.id,d.t); if(!ok) break; await _sleep(netDelay()); }
       }catch(e){} filling=false; updateBar(); }
     async function probe(){ try{ var r=await fetch(API+'/pista?mix='+encodeURIComponent(libMix),{cache:'no-store'}); if(r&&r.ok){ if(!online){ online=true; hideBar(); try{ if(_kickResume) _kickResume(); }catch(e){} } fill(); } }catch(e){} }
     function tick(){ if(online) fill(); else probe(); }
@@ -569,6 +587,12 @@
       adSrc(url,cb){ get(STORE,'ad:'+url).then(function(rec){ if(rec&&rec.blob){ try{ if(curAdObj)URL.revokeObjectURL(curAdObj); }catch(e){} curAdObj=URL.createObjectURL(rec.blob); cb(curAdObj); } else cb(null); }); },
       note(id,title){ if(db&&online&&!hasKey('song:'+id)&&reserve.length<TARGET) cacheSong(id,title); },
       noteAd(url){ if(db&&online) cacheAd(url); },
+      topUp(){ if(online && !filling){ try{ fill(); }catch(e){} } },
+      reserveReady(){ return reserve.length >= Math.min(TARGET,20); },
+      hasSong(id){ return hasKey('song:'+id); },
+      noteAds(list){ if(!db||!online||!list) return; try{ for(var i=0;i<list.length;i++){ var a=list[i]; if(a&&a.type==='audio'&&a.url) cacheAd(a.url); } }catch(e){} },
+      saveAds(list){ if(!db||!list) return; try{ put(META,{k:'ads',v:list}).catch(function(){}); }catch(e){} },
+      loadAds(){ try{ return get(META,'ads').then(function(m){ return (m&&m.v)?m.v:null; }); }catch(e){ return Promise.resolve(null); } },
       showOffline(){ showBar(); }, hideOffline(){ hideBar(); },
       stats(){ return {reserve:reserve.length, online:online, full:full, target:TARGET}; }
     };
@@ -708,9 +732,24 @@
       if(it.lib){
         stopBed(); var tok=++playToken;
         function playLib(d){ it.name=d.t||'Canción'; it.id=d.id; it.by='Librería Sisan'; nowTitle=it.name; lastLibId=d.id; lastLibTitle=d.t||''; showDeck(it); renderRows();
-          cur.isAudio=true; cur.el=musicEl; musicEl.volume=vol; musicEl.onended=advance; musicEl.onerror=function(){ if(tok===playToken)advance(); }; musicEl.onplaying=null;
-          if(OC.isOnline()){ musicEl.src=API+'/audio/'+encodeURIComponent(d.id); musicEl.play().catch(function(){}); OC.note(d.id,d.t); }
-          else { OC.songSrc(d.id,function(url){ if(tok!==playToken)return; if(url){ musicEl.src=url; musicEl.play().catch(function(){}); } else { advance(); } }); } }
+          cur.isAudio=true; cur.el=musicEl; musicEl.volume=vol; musicEl.onended=advance; musicEl.onerror=function(){ if(tok===playToken)advance(); };
+          var _gt=null;
+          function clearGuard(){ if(_gt){ clearTimeout(_gt); _gt=null; } }
+          function toReserve(){ if(tok!==playToken) return; clearGuard(); var rr=OC.nextReserve(); if(rr&&rr.id){ playLib(rr); } else { advance(); } }
+          musicEl.onplaying=function(){ clearGuard(); };
+          // Mientras suena del SERVIDOR, si se traba, salta a la reserva al instante (los archivos locales no se traban).
+          musicEl.onwaiting=function(){ if(tok!==playToken)return; if(String(musicEl.src||'').indexOf('blob:')===0)return; clearGuard(); _gt=setTimeout(function(){ if(tok!==playToken)return; if(musicEl.ended)return; if((musicEl.currentTime||0)>0 && !musicEl.paused && musicEl.readyState>=3)return; toReserve(); },3000); };
+          // 1) Si ya esta en la reserva local: suena del archivo (sin datos, sin cortes).
+          OC.songSrc(d.id,function(url){
+            if(tok!==playToken) return;
+            if(url){ musicEl.src=url; musicEl.play().catch(function(){}); OC.topUp(); }
+            else if(OC.isOnline()){
+              // 2) No esta en reserva todavia: suena del servidor y se guarda; con guardia anti-silencio.
+              musicEl.src=API+'/audio/'+encodeURIComponent(d.id); musicEl.play().catch(function(){}); OC.note(d.id,d.t);
+              clearGuard(); _gt=setTimeout(function(){ if(tok!==playToken)return; if(musicEl.ended||musicEl.error)return; if((musicEl.currentTime||0)>0.1 && !musicEl.paused)return; toReserve(); },3000);
+            }
+            else { toReserve(); }   // 3) offline y sin cachear: otra de la reserva
+          }); }
         var pre=libBuf.shift();
         // No repetir la misma canción (ni el mismo título) dos veces seguidas si hay otra en el buffer.
         if(pre && (pre.id===lastLibId || (lastLibTitle && pre.t===lastLibTitle)) && libBuf.length){ var _alt=libBuf.shift(); libBuf.push(pre); pre=_alt; }
@@ -730,8 +769,10 @@
       stopBed();
       var a=it.ad; nowTitle=adName(a);
       if(a.type==='audio'){ cur.isAudio=true; cur.el=adEl; adEl.volume=Math.max(.8,vol); adEl.onended=advance; adEl.onerror=advance;
-        if(OC.isOnline()){ adEl.src=a.url; adEl.play().catch(advance); OC.noteAd(a.url); }
-        else { OC.adSrc(a.url,function(url){ if(url){ adEl.src=url; adEl.play().catch(advance); } else { advance(); } }); } }
+        // Siempre primero el archivo local (instantaneo y sin internet); si no esta y hay red, del servidor y se guarda.
+        OC.adSrc(a.url,function(url){ if(url){ adEl.src=url; adEl.play().catch(advance); }
+          else if(OC.isOnline()){ adEl.src=a.url; adEl.play().catch(advance); OC.noteAd(a.url); }
+          else { advance(); } }); }
       else { cur.total=DEMO_AD; /* anuncios de texto: NUNCA usar la voz del teléfono; solo suena audio boricua real */ }
     }
   }
@@ -848,9 +889,13 @@
                    on: (p&&_fresh)?(p.on!==false):(a.on!==false),
                    sch: (p&&_fresh)?(p.sch||null):(a.schedule||null), acct:true }; });
         ads = keepLocal.concat(server);
+        try{ OC.saveAds(server.map(function(a){ return {id:a.id,type:'audio',name:a.name,url:a.url,on:a.on,sch:a.sch,acct:true}; })); }catch(e){}
+        try{ OC.noteAds(server); }catch(e){}
         renderAds(); buildQueue(); return true;
       }
     }catch(e){}
+    // Sin red: usa la lista de anuncios guardada en el equipo para que esten disponibles offline.
+    try{ var saved=await OC.loadAds(); if(saved&&saved.length){ var keepLocal2=ads.filter(function(x){ return !x.acct; }); ads=keepLocal2.concat(saved); renderAds(); buildQueue(); return true; } }catch(e2){}
     return false;
   }
   (function(){ var _lastAdSync=0, _mixSyncing=false, _lastMixSync=0;
