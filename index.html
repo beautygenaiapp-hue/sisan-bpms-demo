@@ -496,17 +496,21 @@
   var nowTitle='';   // título real de lo que suena ahora (sobrevive a reconstrucciones de la cola)
   var lastLibId=null, lastLibTitle='';   // para no repetir la misma canción seguida
   var libBuf=[], _fillingBuf=false;   // buffer de próximas canciones (para mostrar títulos reales en la cola)
-  function normSong(d){ return (d&&d.id)?{id:d.id, t:d.t||'Librería Sisan', lib:true}:null; }
+  function normSong(d){ return (d&&d.id)?{id:d.id, t:d.t||'Librería Sisan', g:(d.g||''), lib:true}:null; }
+  // Géneros permitidos segun el estilo escogido (libMix). 'variada' o vacio => null (cualquiera).
+  function mixAllowed(){ if(!libMix || libMix==='variada') return null; var set={}; libMix.split(',').forEach(function(p){ var i=p.lastIndexOf(':'); var name=(i>=0?p.slice(0,i):p).trim(); if(name) set[name]=1; }); return Object.keys(set).length?set:null; }
   var _bufRetry=0;
   function _bufPush(s){ if(s && !libBuf.some(function(x){return x.id===s.id;})) libBuf.push(s); }
-  function fillLibBuf(){ if(_fillingBuf) return; var TARGET=6, need=TARGET-libBuf.length; if(need<=0) return;
-    if(!OC.isOnline()){ for(var k=0;k<need;k++){ var rr=OC.nextReserve(); if(rr) _bufPush(normSong(rr)); } try{renderRows();}catch(e){} return; }
-    // Con internet: si ya hay reserva suficiente, la rotacion SALE de la reserva (suena local, sin datos);
-    // el servidor queda solo para renovar la reserva poco a poco (OC.topUp -> fill con ritmo).
-    if(OC.reserveReady()){ for(var k2=0;k2<need;k2++){ var rr2=OC.nextReserve(); if(rr2) _bufPush(normSong(rr2)); } try{renderRows();}catch(e){} OC.topUp(); return; }
+  function fillLibBuf(){ if(_fillingBuf) return; var TARGET=6; if(TARGET-libBuf.length<=0) return;
+    var al=mixAllowed();
+    if(!OC.isOnline()){ var need0=TARGET-libBuf.length; for(var k=0;k<need0;k++){ var rr=OC.nextReserve(al)||OC.nextReserve(null); if(rr) _bufPush(normSong(rr)); } try{renderRows();}catch(e){} return; }
+    // Con internet: si ya hay reserva suficiente DEL GENERO escogido, la rotacion SALE de la reserva (suena local, sin datos);
+    // el servidor queda solo para renovar la reserva poco a poco. Si el genero aun no esta en reserva, se completa del servidor (abajo).
+    if(OC.reserveReady()){ var need1=TARGET-libBuf.length; for(var k2=0;k2<need1;k2++){ var rr2=OC.nextReserve(al); if(rr2) _bufPush(normSong(rr2)); } try{renderRows();}catch(e){} OC.topUp(); if(TARGET-libBuf.length<=0) return; }
+    var need=TARGET-libBuf.length; if(need<=0) return;
     _fillingBuf=true;
     var jobs=[]; for(var i=0;i<need;i++){ jobs.push(
-      fetch(API+'/pista?mix='+encodeURIComponent(libMix)).then(function(r){return r.json();}).then(function(d){ _bufPush(normSong(d)); try{renderRows();}catch(e){} }).catch(function(){ OC.goOffline(); var rr=OC.nextReserve(); if(rr) _bufPush(normSong(rr)); try{renderRows();}catch(e){} })
+      fetch(API+'/pista?mix='+encodeURIComponent(libMix)).then(function(r){return r.json();}).then(function(d){ _bufPush(normSong(d)); try{renderRows();}catch(e){} }).catch(function(){ OC.goOffline(); var rr=OC.nextReserve(al)||OC.nextReserve(null); if(rr) _bufPush(normSong(rr)); try{renderRows();}catch(e){} })
     ); }
     Promise.all(jobs).then(function(){ _fillingBuf=false; try{renderRows();}catch(e){} if(libBuf.length<TARGET && OC.isOnline() && _bufRetry<4){ _bufRetry++; setTimeout(fillLibBuf,300); } else { _bufRetry=0; } });
   }
@@ -537,9 +541,9 @@
     function put(store,val){ return new Promise(function(res,rej){ try{ var r=os(store,'readwrite').put(val); r.onsuccess=function(){res(true);}; r.onerror=function(){rej(r.error);}; }catch(e){rej(e);} }); }
     function allKeys(store){ return new Promise(function(res){ try{ var r=os(store,'readonly').getAllKeys(); r.onsuccess=function(){res(r.result||[]);}; r.onerror=function(){res([]);}; }catch(e){res([]);} }); }
     function hasKey(k){ return !!haveKeys[k]; }
-    function saveReserve(){ if(db) put(META,{k:'reserve',v:reserve.map(function(r){return {id:r.id,title:r.title};})}).catch(function(){}); }
-    function ensureReserve(id,title){ for(var i=0;i<reserve.length;i++){ if(reserve[i].id===id)return; } reserve.push({id:id,title:title||'Librería Sisan'}); }
-    async function cacheSong(id,title){ if(full) return false; try{ var r=await fetch(API+'/audio/'+encodeURIComponent(id),{cache:'no-store'}); if(!r.ok) return false; var b=await r.blob(); await put(STORE,{key:'song:'+id,blob:b,title:title||'',kind:'song'}); haveKeys['song:'+id]=1; ensureReserve(id,title); saveReserve(); return true; }catch(e){ if(e&&(e.name==='QuotaExceededError'||e.code===22)) full=true; return false; } }
+    function saveReserve(){ if(db) put(META,{k:'reserve',v:reserve.map(function(r){return {id:r.id,title:r.title,g:r.g||''};})}).catch(function(){}); }
+    function ensureReserve(id,title,genre){ for(var i=0;i<reserve.length;i++){ if(reserve[i].id===id){ if(genre&&!reserve[i].g) reserve[i].g=genre; return; } } reserve.push({id:id,title:title||'Librería Sisan',g:genre||''}); }
+    async function cacheSong(id,title,genre){ if(full) return false; try{ var r=await fetch(API+'/audio/'+encodeURIComponent(id),{cache:'no-store'}); if(!r.ok) return false; var b=await r.blob(); await put(STORE,{key:'song:'+id,blob:b,title:title||'',genre:genre||'',kind:'song'}); haveKeys['song:'+id]=1; ensureReserve(id,title,genre); saveReserve(); return true; }catch(e){ if(e&&(e.name==='QuotaExceededError'||e.code===22)) full=true; return false; } }
     async function cacheAd(url){ if(hasKey('ad:'+url)||full) return; try{ var r=await fetch(url,{cache:'no-store'}); if(!r.ok) return; var b=await r.blob(); await put(STORE,{key:'ad:'+url,blob:b,kind:'ad'}); haveKeys['ad:'+url]=1; }catch(e){ if(e&&(e.name==='QuotaExceededError'||e.code===22)) full=true; } }
     async function pista(){ try{ var r=await fetch(API+'/pista?mix='+encodeURIComponent(libMix),{cache:'no-store'}); if(!r.ok) return null; return await r.json(); }catch(e){ online=false; showBar(); return null; } }
     function _sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
@@ -559,7 +563,7 @@
       }catch(e){ return 3000; } }
     async function fill(){ if(filling||!db||!online) return; filling=true;
       try{ for(var i=0;i<ads.length;i++){ var a=ads[i]; if(a&&a.type==='audio'&&a.url) await cacheAd(a.url); }
-        var guard=0; while(online && !full && reserve.length<TARGET && guard<400){ guard++; var d=await pista(); if(!d||!d.id) break; if(hasKey('song:'+d.id)){ ensureReserve(d.id,d.t); saveReserve(); continue; } var ok=await cacheSong(d.id,d.t); if(!ok) break; await _sleep(netDelay()); }
+        var guard=0; while(online && !full && reserve.length<TARGET && guard<400){ guard++; var d=await pista(); if(!d||!d.id) break; if(hasKey('song:'+d.id)){ ensureReserve(d.id,d.t,d.g); saveReserve(); continue; } var ok=await cacheSong(d.id,d.t,d.g); if(!ok) break; await _sleep(netDelay()); }
       }catch(e){} filling=false; updateBar(); }
     async function probe(){ try{ var r=await fetch(API+'/pista?mix='+encodeURIComponent(libMix),{cache:'no-store'}); if(r&&r.ok){ if(!online){ online=true; hideBar(); try{ if(_kickResume) _kickResume(); }catch(e){} } fill(); } }catch(e){} }
     function tick(){ if(online) fill(); else probe(); }
@@ -575,17 +579,21 @@
         setInterval(tick, 12000); fill(); },
       isOnline(){ return online; },
       goOffline(){ online=false; showBar(); },
-      nextReserve(){ if(!reserve.length) return null;
+      nextReserve(allowed){ if(!reserve.length) return null;
+        // Filtra por genero si se pide uno (allowed = set de generos). Si no hay de ese genero en reserva, devuelve null
+        // para que quien llama lo pida al servidor (asi NUNCA suena un genero distinto al escogido).
+        var base = reserve;
+        if(allowed){ var f=reserve.filter(function(r){ return r.g && allowed[r.g]; }); if(!f.length) return null; base=f; }
         // Aleatorio con anti-repetición: cada arranque suena distinto, nunca la misma secuencia de apertura.
-        var pool=reserve.filter(function(r){ return _recent.indexOf(r.id)<0; });
-        if(!pool.length){ pool=reserve.slice(); _recent.length=0; }
+        var pool=base.filter(function(r){ return _recent.indexOf(r.id)<0; });
+        if(!pool.length){ pool=base.slice(); _recent.length=0; }
         var it=pool[Math.floor(Math.random()*pool.length)];
         _recent.push(it.id);
-        var cap=Math.min(60, Math.max(1, reserve.length-1)); while(_recent.length>cap) _recent.shift();
-        return {id:it.id, t:it.title, lib:true}; },
+        var cap=Math.min(60, Math.max(1, base.length-1)); while(_recent.length>cap) _recent.shift();
+        return {id:it.id, t:it.title, g:it.g||'', lib:true}; },
       songSrc(id,cb){ get(STORE,'song:'+id).then(function(rec){ if(rec&&rec.blob){ try{ if(curSongObj)URL.revokeObjectURL(curSongObj); }catch(e){} curSongObj=URL.createObjectURL(rec.blob); cb(curSongObj); } else cb(null); }); },
       adSrc(url,cb){ get(STORE,'ad:'+url).then(function(rec){ if(rec&&rec.blob){ try{ if(curAdObj)URL.revokeObjectURL(curAdObj); }catch(e){} curAdObj=URL.createObjectURL(rec.blob); cb(curAdObj); } else cb(null); }); },
-      note(id,title){ if(db&&online&&!hasKey('song:'+id)&&reserve.length<TARGET) cacheSong(id,title); },
+      note(id,title,genre){ if(db&&online&&!hasKey('song:'+id)&&reserve.length<TARGET) cacheSong(id,title,genre); },
       noteAd(url){ if(db&&online) cacheAd(url); },
       topUp(){ if(online && !filling){ try{ fill(); }catch(e){} } },
       reserveReady(){ return reserve.length >= Math.min(TARGET,20); },
@@ -735,7 +743,7 @@
           cur.isAudio=true; cur.el=musicEl; musicEl.volume=vol; musicEl.onended=advance; musicEl.onerror=function(){ if(tok===playToken)advance(); };
           var _gt=null;
           function clearGuard(){ if(_gt){ clearTimeout(_gt); _gt=null; } }
-          function toReserve(){ if(tok!==playToken) return; clearGuard(); var rr=OC.nextReserve(); if(rr&&rr.id){ playLib(rr); } else { advance(); } }
+          function toReserve(){ if(tok!==playToken) return; clearGuard(); var rr=OC.nextReserve(mixAllowed())||OC.nextReserve(null); if(rr&&rr.id){ playLib(rr); } else { advance(); } }
           musicEl.onplaying=function(){ clearGuard(); };
           // Mientras suena del SERVIDOR, si se traba, salta a la reserva al instante (los archivos locales no se traban).
           musicEl.onwaiting=function(){ if(tok!==playToken)return; if(String(musicEl.src||'').indexOf('blob:')===0)return; clearGuard(); _gt=setTimeout(function(){ if(tok!==playToken)return; if(musicEl.ended)return; if((musicEl.currentTime||0)>0 && !musicEl.paused && musicEl.readyState>=3)return; toReserve(); },3000); };
@@ -745,7 +753,7 @@
             if(url){ musicEl.src=url; musicEl.play().catch(function(){}); OC.topUp(); }
             else if(OC.isOnline()){
               // 2) No esta en reserva todavia: suena del servidor y se guarda; con guardia anti-silencio.
-              musicEl.src=API+'/audio/'+encodeURIComponent(d.id); musicEl.play().catch(function(){}); OC.note(d.id,d.t);
+              musicEl.src=API+'/audio/'+encodeURIComponent(d.id); musicEl.play().catch(function(){}); OC.note(d.id,d.t,d.g);
               clearGuard(); _gt=setTimeout(function(){ if(tok!==playToken)return; if(musicEl.ended||musicEl.error)return; if((musicEl.currentTime||0)>0.1 && !musicEl.paused)return; toReserve(); },3000);
             }
             else { toReserve(); }   // 3) offline y sin cachear: otra de la reserva
@@ -755,12 +763,12 @@
         if(pre && (pre.id===lastLibId || (lastLibTitle && pre.t===lastLibTitle)) && libBuf.length){ var _alt=libBuf.shift(); libBuf.push(pre); pre=_alt; }
         fillLibBuf();
         if(pre&&pre.id){ cur.isAudio=true; cur.el=musicEl; playLib(pre); }   // síncrono: conserva el gesto del play -> sí suena
-        else if(!OC.isOnline()){ var rr=OC.nextReserve(); if(rr&&rr.id){ cur.isAudio=true; cur.el=musicEl; playLib(rr); } else { cur.total=DEMO_SONG; $('#title').textContent='Sin conexión'; $('#sub').textContent='Esperando que regrese el internet…'; OC.showOffline(); } }
+        else if(!OC.isOnline()){ var rr=OC.nextReserve(mixAllowed())||OC.nextReserve(null); if(rr&&rr.id){ cur.isAudio=true; cur.el=musicEl; playLib(rr); } else { cur.total=DEMO_SONG; $('#title').textContent='Sin conexión'; $('#sub').textContent='Esperando que regrese el internet…'; OC.showOffline(); } }
         else { cur.total=DEMO_SONG; $('#title').textContent='Librería Sisan'; $('#sub').textContent='Buscando la próxima canción…';
           fetch(API+'/pista?mix='+encodeURIComponent(libMix)).then(function(r){return r.json();}).then(function(d){
             if(tok!==playToken||!playing)return;
             if(d&&d.id){ playLib(d); } else { advance(); }
-          }).catch(function(){ OC.goOffline(); var rr=OC.nextReserve(); if(tok!==playToken)return; if(rr&&rr.id){ cur.isAudio=true; cur.el=musicEl; playLib(rr); } else { advance(); } }); }
+          }).catch(function(){ OC.goOffline(); var rr=OC.nextReserve(mixAllowed())||OC.nextReserve(null); if(tok!==playToken)return; if(rr&&rr.id){ cur.isAudio=true; cur.el=musicEl; playLib(rr); } else { advance(); } }); }
         return;
       }
       if(it.url){ stopBed(); nowTitle=it.name||'Tu música'; cur.isAudio=true; cur.el=musicEl; musicEl.src=it.url; musicEl.volume=vol; musicEl.onended=advance; musicEl.onerror=advance; musicEl.play().catch(function(){}); }
