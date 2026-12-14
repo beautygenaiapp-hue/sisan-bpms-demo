@@ -634,7 +634,8 @@
 
   /* ===== programación por audio (estilo BPMS Pro) ===== */
   var uid=0; function nid(){ return 'a'+(++uid); }
-  var groups=[];                          // {id,name,kind:'music'|'ad',members:[ids],sch}
+  var groups=[]; try{ var _gsv=localStorage.getItem('bpms_groups'); if(_gsv){ var _gp=JSON.parse(_gsv); if(_gp&&_gp.length) groups=_gp; } }catch(e){}   // {id,name,kind:'music'|'ad',members:[ids],sch}
+  function saveGroups(){ try{ localStorage.setItem('bpms_groups', JSON.stringify(groups)); }catch(e){} }
   var DAYK=['sun','mon','tue','wed','thu','fri','sat'];
   var DAYORDER=['mon','tue','wed','thu','fri','sat','sun'];
   var DAYL={mon:'L',tue:'M',wed:'X',thu:'J',fri:'V',sat:'S',sun:'D'};
@@ -843,8 +844,8 @@
     playing=true; $('#deck').classList.add('playing'); $('#play').textContent='⏸'; $('#onair').classList.add('on'); $('#onair').innerHTML='<span class="lamp"></span> AL AIRE'; if(qi<0)qi=0; playItem(); if(!raf)raf=requestAnimationFrame(loop); }
   function pausePlay(){ playToken++; cur.acc=elapsed(); playing=false; $('#deck').classList.remove('playing'); $('#play').textContent='▶'; $('#onair').classList.remove('on'); $('#onair').innerHTML='<span class="lamp"></span> EN ESPERA'; stopBed(); stopAllAudio(); if(raf){cancelAnimationFrame(raf);raf=null;} renderRows(); }
   $('#play').addEventListener('click',function(){ playing?pausePlay():startPlay(); });
-  $('#next').addEventListener('click',function(){ if(!playing){startPlay();return;} advance(); });
-  $('#prev').addEventListener('click',function(){ qi=Math.max(0,qi-1); if(playing)playItem(); else renderRows(); });
+  $('#next').addEventListener('click',function(){ if(!playing){ startPlay(); } advance(); });
+  $('#prev').addEventListener('click',function(){ if(cur.isAudio && cur.el && (cur.el.currentSrc||cur.el.src)){ try{ cur.el.currentTime=0; if(playing) cur.el.play().catch(function(){}); }catch(e){} } else if(playing){ playItem(); } else { renderRows(); } });
   var vol=0.8; try{ var _v=parseFloat(localStorage.getItem('bpms_vol')); if(!isNaN(_v)&&_v>=0&&_v<=1){ vol=_v; var _vs=$('#vol'); if(_vs) _vs.value=Math.round(_v*100); } }catch(e){}
   $('#vol').addEventListener('input',function(e){ vol=e.target.value/100; musicEl.volume=vol; adEl.volume=Math.max(.8,vol); if(bedOn&&bedGain&&actx){ bedGain.gain.setValueAtTime(0.9*vol+0.0001, actx.currentTime); } try{ localStorage.setItem('bpms_vol', String(vol)); }catch(e2){} });
 
@@ -1075,10 +1076,10 @@
     $$('#gMode button').forEach(function(b){ b.onclick=function(){ g.mode=b.dataset.m; drawMode(); }; });
     $('#gApplyAll').onclick=function(){ if(!g.sch)g.sch=newSch(); var ids=g.members.slice(); groupItems(g.kind).forEach(function(it){ if(ids.indexOf(it.id)>=0) it.sch=JSON.parse(JSON.stringify(g.sch)); }); var o=$('#gApplyAll').textContent; $('#gApplyAll').textContent='✓ Aplicado a '+ids.length+' audio(s)'; setTimeout(function(){$('#gApplyAll').textContent=o;},1500); renderUploads(); renderAds(); buildQueue(); };
     $('#gCancel').onclick=function(){ renderGroupForm(null); };
-    $('#gSave').onclick=function(){ g.name=($('#gName').value||'').trim()||'Grupo'; if(groups.indexOf(g)<0)groups.push(g); renderGroupForm(null); renderGroups(); renderUploads(); renderAds(); buildQueue(); };
+    $('#gSave').onclick=function(){ g.name=($('#gName').value||'').trim()||'Grupo'; if(groups.indexOf(g)<0)groups.push(g); saveGroups(); renderGroupForm(null); renderGroups(); renderUploads(); renderAds(); buildQueue(); };
   }
   function renderGroups(){ var w=$('#groupList'); if(!w)return; w.innerHTML=''; if(!groups.length){ w.innerHTML='<div class="empty">No hay grupos todavía. Crea uno para programar varios audios a la vez.</div>'; return; }
-    groups.forEach(function(g){ var st=schState(g.sch),cls=st===true?'ok':(st==='pre'?'warn':'off'); var d=document.createElement('div'); d.className='grp'; d.innerHTML='<span>'+(g.kind==='ad'?'📢':'🎵')+'</span><span class="g"><b></b><span class="schsum"></span></span><span class="chip '+cls+'">'+schLabel(st)+'</span><button class="iconbtn ge" title="Editar">✎</button><button class="iconbtn gd" title="Borrar">✕</button>'; d.querySelector('b').textContent=g.name; d.querySelector('.schsum').textContent=g.members.length+' audio(s) · '+(g.mode==='individual'?'individual':'todos a la vez')+' · '+schSummary(g.sch); d.querySelector('.ge').onclick=function(){ renderGroupForm(g); }; d.querySelector('.gd').onclick=function(){ groups=groups.filter(function(x){return x!==g;}); renderGroups(); renderUploads(); renderAds(); buildQueue(); }; w.appendChild(d); });
+    groups.forEach(function(g){ var st=schState(g.sch),cls=st===true?'ok':(st==='pre'?'warn':'off'); var d=document.createElement('div'); d.className='grp'; d.innerHTML='<span>'+(g.kind==='ad'?'📢':'🎵')+'</span><span class="g"><b></b><span class="schsum"></span></span><span class="chip '+cls+'">'+schLabel(st)+'</span><button class="iconbtn ge" title="Editar">✎</button><button class="iconbtn gd" title="Borrar">✕</button>'; d.querySelector('b').textContent=g.name; d.querySelector('.schsum').textContent=g.members.length+' audio(s) · '+(g.mode==='individual'?'individual':'todos a la vez')+' · '+schSummary(g.sch); d.querySelector('.ge').onclick=function(){ renderGroupForm(g); }; d.querySelector('.gd').onclick=function(){ groups=groups.filter(function(x){return x!==g;}); saveGroups(); renderGroups(); renderUploads(); renderAds(); buildQueue(); }; w.appendChild(d); });
   }
   if($('#newGroup')) $('#newGroup').onclick=function(){ renderGroupForm({id:nid(),name:'',kind:'music',members:[],mode:'shared',sch:newSch()}); };
   function renderProg(){ renderSch(); renderGroups(); }
