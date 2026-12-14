@@ -584,6 +584,7 @@
         // para que quien llama lo pida al servidor (asi NUNCA suena un genero distinto al escogido).
         var base = reserve;
         if(allowed){ var f=reserve.filter(function(r){ return r.g && allowed[r.g]; }); if(!f.length) return null; base=f; }
+        else { var SEAS={'Navidad':1,'Semana Santa':1,'Christmas English':1}; var f2=reserve.filter(function(r){ return !SEAS[r.g]; }); if(!f2.length) return null; base=f2; }
         // Aleatorio con anti-repetición: cada arranque suena distinto, nunca la misma secuencia de apertura.
         var pool=base.filter(function(r){ return _recent.indexOf(r.id)<0; });
         if(!pool.length){ pool=base.slice(); _recent.length=0; }
